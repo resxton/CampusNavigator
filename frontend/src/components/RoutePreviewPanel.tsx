@@ -124,7 +124,7 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
     setLoading(true);
     setError(null);
     try {
-      const r = await buildRoutePreview(from.id, to.id);
+      const r = await buildRoutePreview(from, to);
       setResult(r);
       onRouteChange(buildOverlay(r));
     } catch (e) {
