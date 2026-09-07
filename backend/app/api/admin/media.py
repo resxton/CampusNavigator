@@ -3,7 +3,7 @@ import mimetypes
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import Building, Campus, Structure
 from app.services.minio_service import (
     delete_object,
@@ -12,7 +12,7 @@ from app.services.minio_service import (
     put_plan_image,
 )
 
-router = APIRouter(prefix="/admin", tags=["admin-media"])
+router = APIRouter(prefix="/admin", tags=["admin-media"], dependencies=[Depends(get_current_admin)])
 
 
 def _entity(model_name: str, entity_id: int, db: Session):

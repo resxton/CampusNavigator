@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import Building, Campus, Floor, Object, Plan, Structure
 from app.services.image_service import optimize_plan_image
 from app.services.minio_service import (
@@ -15,7 +15,7 @@ from app.services.minio_service import (
     put_plan_image,
 )
 
-router = APIRouter(prefix="/admin", tags=["admin-plans"])
+router = APIRouter(prefix="/admin", tags=["admin-plans"], dependencies=[Depends(get_current_admin)])
 
 
 @router.get("/plans/tree")

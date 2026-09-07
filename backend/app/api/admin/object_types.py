@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import ObjectType
 
-router = APIRouter(prefix="/admin", tags=["admin-object-types"])
+router = APIRouter(prefix="/admin", tags=["admin-object-types"], dependencies=[Depends(get_current_admin)])
 
 
 @router.get("/object-types", response_model=list[dict])

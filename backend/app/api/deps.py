@@ -8,7 +8,7 @@ from app.services.auth_service import decode_access_token
 
 _bearer = HTTPBearer(auto_error=False)
 
-__all__ = ["get_db", "get_current_user", "get_optional_user"]
+__all__ = ["get_db", "get_current_user", "get_optional_user", "get_current_admin"]
 
 
 def get_current_user(
@@ -36,6 +36,23 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_current_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Like get_current_user, but also requires is_admin — use on every /admin/* route.
+
+    A valid Bearer token alone (i.e. any registered mobile-app user) is NOT enough:
+    /auth/register is public, so without this check any self-registered user would
+    get full write access to /admin/*.
+    """
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required",
+        )
+    return current_user
 
 
 def get_optional_user(

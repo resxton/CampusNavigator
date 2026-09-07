@@ -53,6 +53,13 @@ def ensure_schema():
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             Base.metadata.create_all(bind=engine)
+            # create_all only adds missing tables, not columns on ones that
+            # already exist (no Alembic in this project) — patch those in by hand.
+            with engine.connect() as conn:
+                conn.execute(text(
+                    'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false'
+                ))
+                conn.commit()
             return
         except OperationalError:
             time.sleep(2)

@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import Object, ObjectType, Plan
 from app.schemas.admin import ObjectCreate, ObjectOut, ObjectTypeOut, ObjectUpdate
 
-router = APIRouter(prefix="/admin", tags=["admin-objects"])
+router = APIRouter(prefix="/admin", tags=["admin-objects"], dependencies=[Depends(get_current_admin)])
 
 
 @router.get("/floors/{floor_id}/objects", response_model=list[ObjectOut])

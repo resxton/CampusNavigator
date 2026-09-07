@@ -205,6 +205,10 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     avoid_stairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # Grants access to /admin/*. Never settable from a client-facing endpoint
+    # (register/update-profile) — only via direct DB access. See ensure_schema()
+    # in app/main.py for the migration that adds this column to existing DBs.
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
