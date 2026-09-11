@@ -177,10 +177,15 @@ def _load_graph(
             for j in range(i + 1, len(group)):
                 a, b = group[i], group[j]
                 if nodes[a].plan_id != nodes[b].plan_id:
-                    adjacency[a].append((b, INTER_FLOOR_COST))
-                    adjacency[b].append((a, INTER_FLOOR_COST))
+                    # Cost grows with the number of floors traversed: a lift/stairs from 1 to 9
+                    # should cost 8× as much as a single-floor transition.
+                    floor_diff = max(1, abs(_floor_number(nodes[a].floor_name) -
+                                            _floor_number(nodes[b].floor_name)))
+                    cost = INTER_FLOOR_COST * floor_diff
+                    adjacency[a].append((b, cost))
+                    adjacency[b].append((a, cost))
                     key = (min(a, b), max(a, b))
-                    edge_costs[key] = INTER_FLOOR_COST
+                    edge_costs[key] = cost
 
     # Cross-structure passage virtual edges (scoped to same building)
     passages: dict[tuple[str, str], list[int]] = defaultdict(list)

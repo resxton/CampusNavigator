@@ -15,7 +15,7 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, Plan, Structure
 from app.schemas.graph import (
     CrossFloorEdgeIn,
@@ -31,7 +31,7 @@ from app.schemas.graph import (
 )
 from app.services.minio_service import effective_photo_url
 
-router = APIRouter(prefix="/admin", tags=["admin-graph"])
+router = APIRouter(prefix="/admin", tags=["admin-graph"], dependencies=[Depends(get_current_admin)])
 
 
 def _pixel_distance(x1: float, y1: float, x2: float, y2: float, resolution: float | None) -> float:

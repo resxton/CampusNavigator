@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_admin, get_db
 from app.models import Building, Campus, Floor, Structure, Plan
 from app.services.minio_service import effective_photo_url
 from app.schemas.admin import (
@@ -20,7 +20,7 @@ from app.schemas.admin import (
     StructureUpdate,
 )
 
-router = APIRouter(prefix="/admin", tags=["admin-locations"])
+router = APIRouter(prefix="/admin", tags=["admin-locations"], dependencies=[Depends(get_current_admin)])
 
 
 @router.get("/campuses", response_model=list[CampusOut])

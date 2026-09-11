@@ -109,6 +109,72 @@ class MobileFloorPlanResponse(BaseModel):
     objects: list[MobileObjectOnPlan]
 
 
+class OfflineVersionResponse(BaseModel):
+    """Cheap "did anything change?" check — see app/api/mobile_offline.py:_compute_version."""
+    version: str
+
+
+class OfflinePlanOut(BaseModel):
+    id: int
+    floor_id: int
+    photo_url: Optional[str] = None
+    real_width: Optional[float] = None
+    real_height: Optional[float] = None
+    resolution: Optional[float] = None
+    image_pixel_width: Optional[float] = None
+    image_pixel_height: Optional[float] = None
+
+
+class OfflineFloorOut(BaseModel):
+    id: int
+    name: str
+    sort_order: int
+    plan: Optional[OfflinePlanOut] = None
+
+
+class OfflineNavNodeOut(BaseModel):
+    id: int
+    plan_id: int
+    x: float
+    y: float
+    name: Optional[str] = None
+    node_type: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+
+
+class OfflineNavEdgeOut(BaseModel):
+    id: int
+    from_node_id: int
+    to_node_id: int
+    distance: float
+    weight: float
+    waypoints: Optional[list[dict]] = None
+
+
+class OfflineObjectOut(BaseModel):
+    id: int
+    plan_id: int
+    object_type_id: int
+    object_type_name: str
+    name: str
+    description: Optional[str] = None
+    polygon_points: Optional[list[dict]] = None
+    entry_node_ids: list[int] = []
+
+
+class OfflineExportResponse(BaseModel):
+    version: str
+    structure_id: int
+    structure_name: str
+    building_name: str
+    campus_name: str
+    floors: list[OfflineFloorOut]
+    nav_nodes: list[OfflineNavNodeOut]
+    nav_edges: list[OfflineNavEdgeOut]
+    objects: list[OfflineObjectOut]
+
+
 class RouteRequest(BaseModel):
     # Exactly one of (from_object_id, from_node_id) and (to_object_id, to_node_id) must be set.
     from_object_id: Optional[int] = None

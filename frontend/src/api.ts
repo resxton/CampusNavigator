@@ -1,9 +1,49 @@
 import { PlanGraphData, SavePayload } from './types';
 
 const API_BASE = '';
+const TOKEN_KEY = 'vkrb_admin_token';
+
+// ── Auth ────────────────────────────────────────────────────────────────────
+// /admin/* now requires a Bearer token from an is_admin user (see backend
+// app/api/deps.py:get_current_admin). Token is kept in localStorage and
+// attached to every request; a 401/403 clears it and asks the caller to
+// show the login screen again (see LoginGate.tsx).
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+function setToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`Не удалось войти (${res.status}): ${text}`);
+  }
+  const data = await res.json() as { access_token: string };
+  setToken(data.access_token);
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+  const token = getToken();
+  const headers = new Headers(init?.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 || res.status === 403) {
+    clearToken();
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     throw new Error(`${init?.method ?? 'GET'} ${path} → ${res.status}: ${text}`);
@@ -223,6 +263,7 @@ export async function uploadPlanImage(
 
 export interface PreviewObject {
   id: number;
+  kind: 'object' | 'node';
   name: string;
   floor_name: string;
   floor_id: number;
@@ -251,12 +292,20 @@ export async function searchObjectsPreview(q: string): Promise<PreviewObject[]> 
 }
 
 export async function buildRoutePreview(
-  fromObjectId: number,
-  toObjectId: number,
+  from: PreviewObject,
+  to: PreviewObject,
 ): Promise<RoutePreviewResponse> {
   return request<RoutePreviewResponse>('/mobile/route', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from_object_id: fromObjectId, to_object_id: toObjectId }),
+    body: JSON.stringify({
+      // "node"-kind results (exits/entrances) have no Object row — their id is a
+      // NavNode id and must go through *_node_id, not *_object_id (see mobile.py
+      // /objects/search: kind:"node" ids come from nav_node, not object).
+      from_object_id: from.kind === 'object' ? from.id : undefined,
+      from_node_id: from.kind === 'node' ? from.id : undefined,
+      to_object_id: to.kind === 'object' ? to.id : undefined,
+      to_node_id: to.kind === 'node' ? to.id : undefined,
+    }),
   });
 }

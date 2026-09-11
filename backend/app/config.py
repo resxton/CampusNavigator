@@ -41,7 +41,10 @@ class Settings:
 
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
-    jwt_access_token_expire_minutes: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
+    # 14 days — mobile app users doing offline routing (see NavigatorPrototype/OFFLINE.md)
+    # may go a while between launches with connectivity to refresh; 1 day (the old default)
+    # meant a session could die mid-trip with no way to silently renew it.
+    jwt_access_token_expire_minutes: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", str(14 * 24 * 60)))
 
     @classmethod
     def validate_minio(cls) -> None:
