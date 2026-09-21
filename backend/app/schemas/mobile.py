@@ -199,6 +199,10 @@ class RouteStep(BaseModel):
     y: float
     lat: Optional[float] = None
     lon: Optional[float] = None
+    # Lets the client tell "outdoor jump between structures of the same building"
+    # (handled entirely in-app) apart from "outdoor jump between different buildings"
+    # (no indoor data for the gap — hands off to an external maps app).
+    building_name: str = ""
 
 
 class PlanSegment(BaseModel):

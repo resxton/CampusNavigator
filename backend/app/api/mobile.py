@@ -599,6 +599,7 @@ def build_route(
                 y=s.y,
                 lat=s.lat,
                 lon=s.lon,
+                building_name=s.building_name,
             )
             for s in route.steps
         ],

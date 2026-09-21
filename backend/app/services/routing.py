@@ -93,6 +93,12 @@ class RouteStepData:
     y: float
     lat: Optional[float] = None
     lon: Optional[float] = None
+    # Which building this step's node belongs to — lets the client tell "outdoor jump
+    # between two structures of the same building" (e.g. ГУК корп.1 ↔ корп.4, a short
+    # walk we handle in-app) apart from "outdoor jump between different buildings"
+    # (ГУК ↔ УЛК, no indoor data for the gap — that's the one that should hand off to
+    # an external maps app). See NavigatorViewModel.outdoorHandoff.
+    building_name: str = ""
 
 
 @dataclass
@@ -422,6 +428,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -438,6 +445,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             i += 1
             continue
@@ -454,6 +462,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -517,6 +526,7 @@ def _build_steps(
                     node_id=seg_first.id, node_type="corridor", node_name=seg_first.name,
                     plan_id=seg_first.plan_id, floor_name=seg_first.floor_name,
                     x=seg_first.x, y=seg_first.y, lat=seg_first.lat, lon=seg_first.lon,
+                    building_name=seg_first.building_name,
                 ))
                 step_num += 1
 
@@ -550,6 +560,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -580,6 +591,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -613,6 +625,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -629,6 +642,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
@@ -650,6 +664,7 @@ def _build_steps(
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
+                building_name=node.building_name,
             ))
             step_num += 1
             i += 1
