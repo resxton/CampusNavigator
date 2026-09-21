@@ -213,3 +213,41 @@ class User(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
+
+class ScheduleClass(Base):
+    """
+    One recurring пара (weekday + time slot + week parity). Global for now — not tied to
+    a User — see NavigatorPrototype/OFFLINE.md and the schedule-integration planning
+    discussion: the target version pulls a per-account timetable from the university's own
+    server; this is the mock/prototype phase, one shared schedule for everyone.
+
+    weekday/slot_index/parity/type wire values are shared verbatim with the iOS app's
+    Domain/Models/Schedule.swift (mondayBasedWeekday 1..6, ScheduleTimeSlots.all index,
+    WeekParity/ClassType raw values) — keep the two in sync if either changes.
+    """
+
+    __tablename__ = "schedule_class"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 1 = Monday … 6 = Saturday (no Sunday classes)
+    weekday: Mapped[int] = mapped_column(nullable=False)
+    # Index into the 7 fixed daily time slots (8:30, 10:10, 12:25, 14:05, 15:55, 17:35, 19:15)
+    slot_index: Mapped[int] = mapped_column(nullable=False)
+    # "numerator" | "denominator" | "both" — числитель/знаменатель/каждую неделю
+    parity: Mapped[str] = mapped_column(String(20), nullable=False)
+    # "lecture" | "seminar" | "lab"
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Optional — some entries genuinely have no assigned teacher yet ("не указан"),
+    # matches NavigatorPrototype's ScheduledClass.teacher: String?
+    teacher: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Free text, matched against Object.name client-side at route time — intentionally not
+    # a foreign key, since a room can be empty (TBD/online) or not exist as a mapped Object
+    # yet without blocking the schedule entry itself.
+    room: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
