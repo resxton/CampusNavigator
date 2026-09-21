@@ -29,6 +29,14 @@ INTER_FLOOR_COST = 15.0
 INTER_FLOOR_TYPES = {"stairs", "elevator"}
 # horizontal cross-structure passage (same floor, adjacent building)
 PASSAGE_COST = 5.0
+# Extra cost added to an outdoor exit↔exit edge when both ends belong to the *same*
+# building (different structures — e.g. ГУК корп. 1 ↔ корп. 4). That edge's weight is a
+# straight-line GPS distance, which routinely undercuts the real walk and out-competes the
+# building's own indoor passage/corridor route, even though cutting outside between two
+# parts of one building is the less comfortable choice in practice. Cross-*building*
+# outdoor edges (ГУК ↔ УЛК) are deliberately NOT penalized — there's no indoor alternative
+# there, going outside is the only route.
+SAME_BUILDING_OUTDOOR_PENALTY = 80.0
 
 # Douglas-Peucker epsilon in editor-canvas pixels.
 # Points that deviate less than this from the straight line are removed.
@@ -220,6 +228,8 @@ def _load_graph(
                 math.cos(lat2) * math.sin(dlon / 2) ** 2
             gps_dist = 6_371_000 * 2 * math.asin(math.sqrt(ha))
             cost = gps_dist
+            if a.building_name == b.building_name:
+                cost += SAME_BUILDING_OUTDOOR_PENALTY
             adjacency[a.id].append((b.id, cost))
             adjacency[b.id].append((a.id, cost))
             key = (min(a.id, b.id), max(a.id, b.id))
