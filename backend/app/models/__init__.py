@@ -10,5 +10,6 @@ from .models import (  # noqa: F401
     NavEdge,
     ObjectEntryNode,
     User,
+    ScheduleClass,
 )
 
