@@ -232,7 +232,7 @@ def test_shaft_single_node_and_empty():
     node(s, 202).shaft_id = None
     node(s, 202).node_type = "corridor"
     (i,) = codes(run(s), "shaft_single_node")
-    assert i.severity == "warning" and i.node_ids == [102] and i.structure_id == 1
+    assert i.severity == "info" and i.node_ids == [102] and i.structure_id == 1   # пара создаётся не одновременно
     s = clean_campus()
     s.shafts.append(SnapShaft(2, 1, "elevator", "Пустая"))
     (i,) = codes(run(s), "shaft_empty")
@@ -317,11 +317,14 @@ def test_passage_unpaired_and_case_mismatch():
     node(s, 302).name = "П-2"
     got = codes(run(s), "passage_unpaired")
     assert {i.node_ids[0] for i in got} == {205, 302}
+    assert {i.severity for i in got} == {"info"}                  # «пары ещё нет» — штатное состояние
     node(s, 302).name = "п-1"                                     # ровно как в графе: регистр важен
     got = codes(run(s), "passage_unpaired")
     assert len(got) == 2 and all("похожим" in i.message for i in got)
+    assert {i.severity for i in got} == {"warning"}               # похоже на опечатку
     node(s, 302).name = None
     assert any("нет названия" in i.message for i in codes(run(s), "passage_unpaired"))
+    assert [i.severity for i in codes(run(s), "passage_unpaired") if "нет названия" in i.message] == ["warning"]
 
 
 def test_passage_same_plan_pair_is_not_a_pair():

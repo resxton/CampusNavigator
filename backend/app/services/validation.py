@@ -446,7 +446,7 @@ def _check_shafts(c: _Ctx) -> None:
                   "Привяжите к ней точки на этажах или удалите шахту.", structure_id=shaft.structure_id)
         elif len(nodes) == 1:
             n = nodes[0]
-            c.add("shaft_single_node", WARNING,
+            c.add("shaft_single_node", INFO,
                   f"У шахты «{shaft.name}» ({kind}) только одна точка — нет пары на другом этаже",
                   "Отметьте эту шахту у лестницы или лифта на соседнем этаже, иначе по ней нельзя перейти между этажами.",
                   node_ids=[n.id], structure_id=shaft.structure_id, **c.at_node(n))
@@ -529,6 +529,7 @@ def _check_passages(c: _Ctx) -> None:
     for n in passages:
         if n.name and any(o.plan_id != n.plan_id for o in exact[(n.name, building(n))]):
             continue
+        near: list[SnapNode] = []
         if not n.name:
             what, reason = "без названия", "у перехода нет названия"
         else:
@@ -537,7 +538,10 @@ def _check_passages(c: _Ctx) -> None:
             reason = ("в другой структуре этого здания есть переход с похожим названием, но оно записано иначе "
                       f"(«{near[0].name}»): регистр и пробелы важны" if near
                       else "в другой структуре этого здания нет перехода с таким же названием")
-        c.add("passage_unpaired", WARNING, f"Переход {what} без пары: {reason}",
+        # Пара создаётся не одновременно: «ещё нет пары» — штатное промежуточное состояние (info);
+        # без названия или с «почти таким же» названием — вероятная ошибка (warning).
+        sev = WARNING if (not n.name or near) else INFO
+        c.add("passage_unpaired", sev, f"Переход {what} без пары: {reason}",
               "Переходы соединяются по точному совпадению названия в пределах здания: "
               "создайте парный переход с тем же названием на плане соседней структуры.",
               node_ids=[n.id], **c.at_node(n))
