@@ -1460,7 +1460,7 @@
    {
     "step": 1,
     "direction": "turn_left",
-    "instruction": "Выйдите из Выход",
+    "instruction": "Войдите в здание через Выход",
     "plan_id": 20,
     "node_id": 50,
     "distance_m": 3.0

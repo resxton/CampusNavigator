@@ -1161,8 +1161,8 @@
    },
    {
     "step": 10,
-    "direction": "stairs_up",
-    "instruction": "Лестница С1",
+    "direction": "straight",
+    "instruction": "Пройдите через лестничную клетку С1",
     "plan_id": 20,
     "node_id": 20,
     "distance_m": 1.0

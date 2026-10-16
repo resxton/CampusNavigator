@@ -478,6 +478,23 @@ def _came_from_other_floor(node: _Node, prev_node: Optional[_Node]) -> bool:
     )
 
 
+def _street_hop(a: _Node, b: _Node) -> bool:
+    """Уличный участок: соседние в маршруте выходы на РАЗНЫХ планах (уличные рёбра строятся только так)."""
+    return a.node_type == "exit" and b.node_type == "exit" and a.plan_id != b.plan_id
+
+
+def _vertical_run_end(pwc: list[tuple[_Node, float]], i: int) -> int:
+    """Индекс последнего узла непрерывной цепочки лестница→лестница (лифт→лифт) через этажи, начиная с i."""
+    j = i
+    while j + 1 < len(pwc) and _came_from_other_floor(pwc[j + 1][0], pwc[j][0]):
+        j += 1
+    return j
+
+
+def _on_floor(floor_name: str) -> str:
+    return f" на {floor_name}" if floor_name else ""
+
+
 def _look_ahead_direction(origin: _Node, rest: list[tuple["_Node", float]]) -> str:
     """
     Compute the turn direction from origin toward the next corridor group in rest.
@@ -552,20 +569,38 @@ def _build_steps(
         next_node = pwc[i + 1][0] if i < n - 1 else None
 
         # ── Start ──────────────────────────────────────────────────────────────
-        if is_first:
+        # Старт на лестнице/лифте/переходе с продолжением на другой этаж/строение — обычная ветка типа
+        # ("Поднимитесь…", "Перейдите…"), иначе пользователю не сказали бы ехать.
+        start_departs = (is_first and node.node_type in (*INTER_FLOOR_TYPES, "passage")
+                         and next_node is not None and next_node.plan_id != node.plan_id)
+        if is_first and not start_departs:
             name = node.name or ""
             direction = _look_ahead_direction(node, pwc[i + 1:])
-            instr = f"Выйдите из {name}" if name else "Начните маршрут"
             step_dist = round(cost_forward, 1)
             step_path = None
-            # Маршрут, начатый прямо с выхода, сразу идёт по улице: уличный участок — в этом же шаге.
-            if (outdoor_paths and next_node is not None and node.node_type == "exit"
-                    and next_node.node_type == "exit" and next_node.plan_id != node.plan_id):
-                outdoor = outdoor_paths.get((node.id, next_node.id))
-                if outdoor is not None:
-                    step_dist = round(outdoor[0], 1)   # реальная длина, без штрафа «лучше внутри»
-                    step_path = outdoor[1] or None
-                    instr += f" (~{round(outdoor[0])} м по улице)"
+            if node.node_type == "exit":
+                # Старт на выходе: человек стоит у двери СНАРУЖИ — не «выйдите», а «войдите»
+                # (или сразу идёт по улице к следующему выходу).
+                if next_node is not None and _street_hop(node, next_node):
+                    nxt = next_node.name
+                    instr = f"Идите по улице до «{nxt}»" if nxt else "Идите по улице до следующего выхода"
+                    outdoor = outdoor_paths.get((node.id, next_node.id)) if outdoor_paths else None
+                    if outdoor is not None:
+                        step_dist = round(outdoor[0], 1)   # реальная длина, без штрафа «лучше внутри»
+                        step_path = outdoor[1] or None
+                        instr += f" (~{round(outdoor[0])} м)"
+                else:
+                    instr = f"Войдите в здание через {name}" if name else "Войдите в здание"
+            elif node.node_type == "room":
+                instr = f"Выйдите из {name}" if name else "Начните маршрут"
+            elif node.node_type == "stairs":
+                instr = "Выйдите из лестничной клетки"
+            elif node.node_type == "elevator":
+                instr = "Выйдите из лифта"
+            elif node.node_type == "toilet":
+                instr = "Выйдите из туалета"
+            else:
+                instr = "Начните маршрут"
             result.append(RouteStepData(
                 step=step_num,
                 instruction=instr,
@@ -584,9 +619,19 @@ def _build_steps(
         # ── End ────────────────────────────────────────────────────────────────
         if is_last:
             name = node.name or ""
+            if node.node_type == "exit":
+                # Финиш на выходе: пришли по улице — «вы у цели», изнутри — «выйдите на улицу».
+                if prev_node is not None and _street_hop(prev_node, node):
+                    last_instr = f"Вы у цели: {name}" if name else "Вы у цели"
+                else:
+                    last_instr = f"Выйдите на улицу через {name}" if name else "Выйдите на улицу"
+            elif node.node_type == "room":
+                last_instr = f"Войдите в {name}" if name else "Вы у цели"
+            else:
+                last_instr = f"Вы у цели: {name}" if name else "Вы у цели"
             result.append(RouteStepData(
                 step=step_num,
-                instruction=f"Войдите в {name}" if name else "Вы у цели",
+                instruction=last_instr,
                 direction=DIR_DESTINATION,
                 distance_m=0.0,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
@@ -684,26 +729,32 @@ def _build_steps(
         if node.node_type == "stairs":
             name = node.name or ""
             arrived_from_other_floor = _came_from_other_floor(node, prev_node)
-            leaving_to_other_floor = next_node is not None and next_node.plan_id != node.plan_id
+            leaving_to_other_floor = next_node is not None and _came_from_other_floor(next_node, node)
+            vert_dist = round(cost_forward, 1)
 
+            if arrived_from_other_floor and leaving_to_other_floor:
+                # Транзитный этаж цепочки: ничего не говорим, подъём описан одним шагом до конечного этажа.
+                i += 1
+                continue
             if arrived_from_other_floor:
-                # Arrival on destination floor → exit stairwell with look-ahead direction
                 direction = _look_ahead_direction(node, pwc[i + 1:])
                 instr = "Выйдите из лестничной клетки"
             elif leaving_to_other_floor:
-                # Departure to another floor
-                direction = _vertical_direction(
-                    node, next_node, is_elevator=False)
+                end = _vertical_run_end(pwc, i)
+                target = pwc[end][0]
+                direction = _vertical_direction(node, target, is_elevator=False)
                 verb = "Поднимитесь" if direction == DIR_STAIRS_UP else "Спуститесь"
-                instr = f"{verb} по лестнице на {next_node.floor_name}".strip()
+                instr = f"{verb} по лестнице{_on_floor(target.floor_name)}"
+                vert_dist = round(sum(pwc[k][1] for k in range(i, end)), 1)
             else:
-                direction = DIR_STAIRS_UP
-                instr = f"Лестница {name}".strip()
+                # Лестничная клетка/лифт просто лежит на пути по этажу — не подъём.
+                direction = DIR_STRAIGHT
+                instr = f"Пройдите через лестничную клетку {name}".strip()
 
             result.append(RouteStepData(
                 step=step_num,
                 instruction=instr, direction=direction,
-                distance_m=round(cost_forward, 1),
+                distance_m=vert_dist,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
@@ -717,24 +768,32 @@ def _build_steps(
         if node.node_type == "elevator":
             name = node.name or ""
             arrived_from_other_floor = _came_from_other_floor(node, prev_node)
-            leaving_to_other_floor = next_node is not None and next_node.plan_id != node.plan_id
+            leaving_to_other_floor = next_node is not None and _came_from_other_floor(next_node, node)
+            vert_dist = round(cost_forward, 1)
 
+            if arrived_from_other_floor and leaving_to_other_floor:
+                # Транзитный этаж цепочки: ничего не говорим, подъём описан одним шагом до конечного этажа.
+                i += 1
+                continue
             if arrived_from_other_floor:
                 direction = _look_ahead_direction(node, pwc[i + 1:])
                 instr = "Выйдите из лифта"
             elif leaving_to_other_floor:
-                direction = _vertical_direction(
-                    node, next_node, is_elevator=True)
+                end = _vertical_run_end(pwc, i)
+                target = pwc[end][0]
+                direction = _vertical_direction(node, target, is_elevator=True)
                 verb = "Поднимитесь" if direction == DIR_ELEVATOR_UP else "Спуститесь"
-                instr = f"{verb} на лифте на {next_node.floor_name}".strip()
+                instr = f"{verb} на лифте{_on_floor(target.floor_name)}"
+                vert_dist = round(sum(pwc[k][1] for k in range(i, end)), 1)
             else:
-                direction = DIR_ELEVATOR_UP
-                instr = f"Лифт {name}".strip()
+                # Лестничная клетка/лифт просто лежит на пути по этажу — не подъём.
+                direction = DIR_STRAIGHT
+                instr = f"Пройдите через лифт {name}".strip()
 
             result.append(RouteStepData(
                 step=step_num,
                 instruction=instr, direction=direction,
-                distance_m=round(cost_forward, 1),
+                distance_m=vert_dist,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
@@ -798,17 +857,22 @@ def _build_steps(
         # ── Exit ──────────────────────────────────────────────────────────────
         if node.node_type == "exit":
             name = node.name or ""
-            entering = prev_node is not None and prev_node.lat is not None
-            if entering:
+            hop_in = prev_node is not None and _street_hop(prev_node, node)
+            hop_out = next_node is not None and _street_hop(node, next_node)
+            direction = DIR_EXIT
+            if hop_in and hop_out:
+                instr = f"Продолжайте по улице мимо «{name}»" if name else "Продолжайте по улице"
+            elif hop_in:
                 instr = f"Войдите в здание через {name}" if name else "Войдите в здание"
-            else:
+            elif hop_out:
                 instr = f"Выйдите на улицу через {name}" if name else "Выйдите на улицу"
+            else:
+                # Выход как тамбур: заходим и продолжаем внутри — это не выход на улицу и не вход.
+                instr = f"Пройдите через {name}" if name else "Продолжайте движение"
+                direction = DIR_STRAIGHT
             step_dist = round(cost_forward, 1)
             step_path = None
-            outdoor = None
-            if (outdoor_paths and next_node is not None and next_node.node_type == "exit"
-                    and next_node.plan_id != node.plan_id):
-                outdoor = outdoor_paths.get((node.id, next_node.id))
+            outdoor = outdoor_paths.get((node.id, next_node.id)) if (outdoor_paths and hop_out) else None
             if outdoor is not None:
                 # Реальная длина прогулки (без штрафа «лучше внутри», он только в стоимости ребра)
                 step_dist = round(outdoor[0], 1)
@@ -817,7 +881,7 @@ def _build_steps(
             result.append(RouteStepData(
                 step=step_num,
                 instruction=instr,
-                direction=DIR_EXIT,
+                direction=direction,
                 distance_m=step_dist,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,

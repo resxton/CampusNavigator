@@ -1732,7 +1732,7 @@
    {
     "step": 10,
     "direction": "destination",
-    "instruction": "Войдите в Л1",
+    "instruction": "Вы у цели: Л1",
     "plan_id": 30,
     "node_id": 62,
     "distance_m": 0.0

@@ -824,7 +824,7 @@
    {
     "step": 6,
     "direction": "destination",
-    "instruction": "Войдите в Л1-0",
+    "instruction": "Вы у цели: Л1-0",
     "plan_id": 10,
     "node_id": 19,
     "distance_m": 0.0

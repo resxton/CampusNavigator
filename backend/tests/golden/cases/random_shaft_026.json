@@ -1325,7 +1325,7 @@
    {
     "step": 1,
     "direction": "straight",
-    "instruction": "Выйдите из Л1-0",
+    "instruction": "Выйдите из лифта",
     "plan_id": 20,
     "node_id": 26,
     "distance_m": 1.0
@@ -1413,7 +1413,7 @@
    {
     "step": 12,
     "direction": "destination",
-    "instruction": "Войдите в Переход",
+    "instruction": "Вы у цели: Переход",
     "plan_id": 30,
     "node_id": 52,
     "distance_m": 0.0

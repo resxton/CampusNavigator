@@ -200,6 +200,10 @@ def _build_old(old, exports):
     return old.build_graph(nodes, edges), entries, meta
 
 
+def _route_shape(step):
+    return (step.node_id, step.plan_id, step.node_type, step.distance_m)
+
+
 @pytest.mark.parametrize("seed", range(25))
 def test_new_router_equals_pre_shaft_router_without_shafts(seed):
     old = _reference_module()
@@ -225,5 +229,7 @@ def test_new_router_equals_pre_shaft_router_without_shafts(seed):
                 assert got == want or (isinstance(got, str) and isinstance(want, str) and got.split(":")[0] == want.split(":")[0])
                 continue
             assert got.total_distance == want.total_distance
-            assert [_step_vars(s) for s in got.steps] == [_step_vars(s) for s in want.steps]
+            # Тексты и иконки шагов с тех пор намеренно менялись (старт/финиш на выходе, лестницы на пути);
+            # здесь важно, что МАРШРУТ тот же: те же узлы, планы, типы и дистанции шагов.
+            assert [_route_shape(s) for s in got.steps] == [_route_shape(s) for s in want.steps]
             assert [(s.plan_id, s.polyline) for s in got.segments] == [(s.plan_id, s.polyline) for s in want.segments]

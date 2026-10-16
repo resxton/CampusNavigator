@@ -808,7 +808,7 @@
    {
     "step": 12,
     "direction": "destination",
-    "instruction": "Войдите в Выход",
+    "instruction": "Выйдите на улицу через Выход",
     "plan_id": 10,
     "node_id": 6,
     "distance_m": 0.0

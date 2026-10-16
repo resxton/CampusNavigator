@@ -106,7 +106,7 @@ def test_route_starting_at_an_exit_node_also_carries_the_outdoor_path():
     first = r.steps[0]
     assert first.outdoor_path == PATH
     assert first.distance_m == 500.0
-    assert first.instruction == "Выйдите из Выход (~500 м по улице)"
+    assert first.instruction == "Идите по улице до «Выход» (~500 м)"
 
 
 def test_route_starting_at_an_exit_reports_real_length_without_penalty():

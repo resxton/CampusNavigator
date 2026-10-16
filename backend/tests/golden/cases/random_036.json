@@ -1187,8 +1187,8 @@
   "steps": [
    {
     "step": 1,
-    "direction": "straight",
-    "instruction": "Выйдите из Л1",
+    "direction": "elevator_down",
+    "instruction": "Спуститесь на лифте на 1 этаж",
     "plan_id": 11,
     "node_id": 12,
     "distance_m": 15.0

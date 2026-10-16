@@ -1760,7 +1760,7 @@
    {
     "step": 4,
     "direction": "exit",
-    "instruction": "Войдите в здание через Выход",
+    "instruction": "Продолжайте по улице мимо «Выход»",
     "plan_id": 30,
     "node_id": 71,
     "distance_m": 12.8

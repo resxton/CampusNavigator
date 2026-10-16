@@ -1220,8 +1220,8 @@
    },
    {
     "step": 3,
-    "direction": "stairs_up",
-    "instruction": "Лестница С1-0",
+    "direction": "straight",
+    "instruction": "Пройдите через лестничную клетку С1-0",
     "plan_id": 30,
     "node_id": 43,
     "distance_m": 1.0
@@ -1301,7 +1301,7 @@
    {
     "step": 13,
     "direction": "destination",
-    "instruction": "Войдите в Л1-1",
+    "instruction": "Вы у цели: Л1-1",
     "plan_id": 11,
     "node_id": 18,
     "distance_m": 0.0

@@ -197,7 +197,7 @@
    {
     "step": 3,
     "direction": "exit",
-    "instruction": "Выйдите на улицу через Выход",
+    "instruction": "Войдите в здание через Выход",
     "plan_id": 20,
     "node_id": 2002,
     "distance_m": 10.0

@@ -1120,7 +1120,7 @@
    {
     "step": 1,
     "direction": "straight",
-    "instruction": "Выйдите из Выход",
+    "instruction": "Идите по улице до «Выход»",
     "plan_id": 30,
     "node_id": 42,
     "distance_m": 6.3

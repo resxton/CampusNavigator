@@ -1428,7 +1428,7 @@
    {
     "step": 6,
     "direction": "destination",
-    "instruction": "Войдите в С1",
+    "instruction": "Вы у цели: С1",
     "plan_id": 21,
     "node_id": 29,
     "distance_m": 0.0

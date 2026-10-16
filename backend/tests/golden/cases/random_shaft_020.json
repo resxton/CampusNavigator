@@ -1133,8 +1133,8 @@
    },
    {
     "step": 7,
-    "direction": "elevator_up",
-    "instruction": "Лифт Л1-0",
+    "direction": "straight",
+    "instruction": "Пройдите через лифт Л1-0",
     "plan_id": 30,
     "node_id": 44,
     "distance_m": 1.0

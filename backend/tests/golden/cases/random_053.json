@@ -1108,7 +1108,7 @@
    {
     "step": 1,
     "direction": "turn_right",
-    "instruction": "Выйдите из Выход",
+    "instruction": "Идите по улице до «Выход»",
     "plan_id": 20,
     "node_id": 25,
     "distance_m": 18.8

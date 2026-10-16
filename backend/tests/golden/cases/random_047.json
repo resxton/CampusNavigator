@@ -606,7 +606,7 @@
    {
     "step": 1,
     "direction": "turn_right",
-    "instruction": "Выйдите из Переход",
+    "instruction": "Начните маршрут",
     "plan_id": 10,
     "node_id": 7,
     "distance_m": 3.0

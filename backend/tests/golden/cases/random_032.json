@@ -1092,7 +1092,7 @@
    {
     "step": 1,
     "direction": "turn_left",
-    "instruction": "Выйдите из Л1",
+    "instruction": "Выйдите из лифта",
     "plan_id": 30,
     "node_id": 40,
     "distance_m": 3.0
