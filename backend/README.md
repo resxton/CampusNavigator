@@ -220,6 +220,79 @@ UPDATE structure SET content_revision = content_revision + 1 WHERE id IN (SELECT
 
 **Правка графа плана.** `PUT /admin/plans/{id}/graph` пересоздаёт узлы (id меняются), поэтому ссылки снимаются до удаления и пересоздаются на новых выходах: выход считается тем же, если имя совпадает и он сдвинулся не более чем на 15 м, либо стоит на месте (≤2 м) под другим именем. Выход удалён, сдвинут дальше, потерял GPS или тип `exit` — его ссылки выбывают (пересчитайте их). Версия второго конца бампится.
 
+## Валидация данных
+
+Серверный отчёт о проблемах графа по всему кампусу и по плану. Он **только сообщает**: сохранение не блокирует (редактор часто содержит «работу в процессе»), существующие 422 на целостность остаются как есть. Ядро — `app/services/validation.py` (`validate(snapshot)` на датаклассах, без БД; `load_snapshot(db)` читает данные по одному запросу на таблицу). Достижимость считается по тому же графу, что и маршрутизация (`routing.build_graph`: рёбра, шахты, переходы между корпусами, уличные ссылки); источники — все узлы `exit`, если выходов в данных нет, достижимость не проверяется.
+
+### Контракт
+
+Обе ручки — под `get_current_admin`.
+
+- `GET /admin/validation?structure_id=&severity=&code=` — отчёт по всем данным; фильтры необязательные, `severity` можно повторять (`?severity=error&severity=warning`).
+- `GET /admin/plans/{plan_id}/validation` — проблемы плана: у которых `plan_id` равен плану ИЛИ среди узлов/помещений есть узлы/помещения этого плана (например, остров, затрагивающий план). 404 для неизвестного плана.
+
+```json
+{
+  "generated_at": "2026-10-17T12:00:00Z",
+  "summary": {"error": 1, "warning": 2, "info": 0},
+  "issues": [{
+    "code": "object_unreachable", "severity": "error|warning|info",
+    "message": "...по-русски...", "hint": "как исправить | null",
+    "structure_id": 4, "structure_name": "...", "building_name": "...",
+    "plan_id": 12, "floor_id": 12, "floor_name": "3 этаж",
+    "node_ids": [1, 2], "object_ids": [10], "x": 123.0, "y": 456.0
+  }]
+}
+```
+
+`x`, `y` — пиксельные координаты точки фокуса на плане (если применимо). Порядок: error → warning → info, затем структура, этаж, код. Один факт — один issue; длинные списки узлов обрезаются до `NODE_LIST_LIMIT` (30).
+
+### Коды правил
+
+Пороги — именованные константы в модуле (`EDGE_LONG_M = 60`, `NODE_LIST_LIMIT`, `ISLAND_NAMES_SHOWN`, `CANVAS_TOLERANCE_PX`, `POLYGON_MIN_POINTS`).
+
+| Код | Уровень | Смысл |
+| --- | --- | --- |
+| `object_without_entry` | error | у помещения нет входных узлов |
+| `entry_on_other_plan` | error | входной узел помещения лежит на другом плане |
+| `object_unreachable` | error | ни от одного выхода нельзя дойти до входов; один issue на остров (компоненту связности) |
+| `plan_without_scale` | error | у плана с узлами нет resolution / real_width / real_height |
+| `edge_self_loop` | error | ребро из узла в себя |
+| `edge_nonpositive_length` | error | длина или вес ребра не больше нуля |
+| `outdoor_link_cross_class` | error | уличная ссылка соединяет выходы разных классов (`outside`/`inside`) |
+| `isolated_node` | warning | узел без рёбер и не вход помещения |
+| `stairs_without_shaft` / `elevator_without_shaft` | warning | у лестницы / лифта не указана шахта |
+| `shaft_single_node` | warning | шахта из одного узла: нет пары на другом этаже |
+| `shaft_same_level_nodes` | warning | два узла шахты на одном плане или этажах одного уровня |
+| `exit_without_gps` | warning | выход без lat/lon, у которого есть пара для уличного перехода |
+| `outdoor_link_missing` | warning | наружная пара выходов с GPS без рассчитанной ссылки (маршрут идёт по прямой) |
+| `outdoor_link_needs_manual` | warning | внутренняя (дворовая) пара без ручного значения |
+| `node_outside_canvas` | warning | узлы за пределами плана (`real_width × resolution`); один issue на план |
+| `edge_very_long` | warning | ребро длиннее 60 м: возможно, пропущены промежуточные узлы |
+| `passage_unpaired` | warning | переход без пары: имя сопоставляется точно, как в графе (регистр важен), в пределах здания |
+| `polygon_too_small` | warning | контур помещения из 1–2 точек (пустой контур — норма для виртуальных помещений) |
+| `duplicate_object_name` | warning | одно имя у нескольких помещений структуры (туалеты, лестницы, лифты не считаются) |
+| `floor_level_duplicate` | warning | у двух этажей структуры одинаковый level |
+| `floor_level_unknown` | warning | level не задан и из названия не разбирается |
+| `floor_order_mismatch` | info | `sort_order` не идёт по убыванию level (1 = верхний этаж). На реальных данных sort_order — порядок создания, поэтому правило информационное |
+| `plan_without_image` | info | у плана нет изображения |
+| `outdoor_blocked` | info | закрытый уличный переход |
+| `structure_without_exits` | info | в структуре нет ни выходов, ни переходов |
+| `shaft_empty` | info | шахта не привязана ни к одному узлу |
+| `test_name` | info | название содержит слово «test»/«тест» |
+
+### CLI
+
+Проверка данных без UI (только чтение; код возврата 1, если есть error):
+
+```bash
+cd backend
+python -m tools.validate_data                                   # DATABASE_URL из окружения
+python -m tools.validate_data --database-url postgresql+psycopg2://postgres:postgres@localhost:55432/vkrb \
+    --severity error,warning                                    # только ошибки и предупреждения
+python -m tools.validate_data --json > report.json              # формат ответа API
+```
+
 ## MinIO
 
 Один бакет `plans` хранит PNG планов этажей. Загрузка (`PUT /admin/plans/{id}/image`) проходит через `image_service.optimize_plan_image`:
