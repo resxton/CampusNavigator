@@ -313,6 +313,36 @@ def get_plan_graph(plan_id: int, db: Session = Depends(get_db)):
     return _build_graph_out(plan, db)
 
 
+def _carry_shaft_ids(old_nodes: list, new_nodes: list) -> dict[str, int]:
+    """
+    client_id нового узла → shaft_id старого. Сначала тот же тип и имя (ближайший по координатам),
+    затем остаток — тот же тип в пределах MAX_SHIFT_PX (узел переименовали). Каждый старый узел — один раз.
+    """
+    max_shift_px = 40.0
+    unused = list(old_nodes)
+    result: dict[str, int] = {}
+
+    def dist(o, n) -> float:
+        return ((o.x - n.x) ** 2 + (o.y - n.y) ** 2) ** 0.5
+
+    pending = []
+    for n in new_nodes:
+        cands = [o for o in unused if o.node_type == n.node_type and n.name and o.name == n.name]
+        if cands:
+            best = min(cands, key=lambda o: dist(o, n))
+            unused.remove(best)
+            result[n.client_id] = best.shaft_id
+        else:
+            pending.append(n)
+    for n in pending:
+        cands = [o for o in unused if o.node_type == n.node_type and dist(o, n) <= max_shift_px]
+        if cands:
+            best = min(cands, key=lambda o: dist(o, n))
+            unused.remove(best)
+            result[n.client_id] = best.shaft_id
+    return result
+
+
 @router.put("/plans/{plan_id}/graph", response_model=PlanGraphOut)
 def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(get_db)):
     plan = db.query(Plan).filter(Plan.id == plan_id).one_or_none()
@@ -371,6 +401,15 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
         [(n.client_id, n.name, n.lat, n.lon) for n in payload.nav_nodes if n.node_type == "exit"],
     )
     carried_zone = {cid: old_exits[oid][3] for oid, cid in exit_match.items()}
+    # Шахты лестниц/лифтов: редактор их не присылает (поле отсутствует) — переносим со старых узлов,
+    # иначе пересохранённый этаж потеряет связь с остальными этажами. Явный null = открепить.
+    carried_shaft = _carry_shaft_ids(
+        db.query(NavNode).filter(
+            NavNode.plan_id == plan_id, NavNode.node_type.in_(("stairs", "elevator")),
+            NavNode.shaft_id.isnot(None)).all(),
+        [n for n in payload.nav_nodes
+         if n.node_type in ("stairs", "elevator") and "shaft_id" not in n.model_fields_set],
+    )
     bump_for_nodes(db, {
         n for l in saved_links for n in (l.from_node_id, l.to_node_id) if n not in l.own_keys
     })
@@ -388,7 +427,8 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             node_type=node_in.node_type,
             lat=node_in.lat,
             lon=node_in.lon,
-            shaft_id=node_in.shaft_id,
+            shaft_id=(node_in.shaft_id if "shaft_id" in node_in.model_fields_set
+                      else carried_shaft.get(node_in.client_id)),
             exit_zone=(node_in.exit_zone if node_in.node_type == "exit" else None)
             or carried_zone.get(node_in.client_id) or "outside",
         )
