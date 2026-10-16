@@ -17,7 +17,7 @@ export const PolygonEditDialog: React.FC = () => {
     setName(poly.name ?? '');
     setDescription(poly.description ?? '');
     setObjectId(poly.object_id ?? '');
-    setEntryNodeId(poly.nav_node_client_id ?? '');
+    setEntryNodeId(poly.nav_node_client_ids?.[0] ?? '');
   }, [editingPolygonIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!poly || editingPolygonIndex === null) return null;
@@ -29,7 +29,12 @@ export const PolygonEditDialog: React.FC = () => {
       name:                name.trim() || undefined,
       description:         description.trim() || null,
       object_id:           objectId === '' ? undefined : objectId,
-      nav_node_client_id:  entryNodeId || undefined,
+      // The select edits the primary entrance only; further entrances (set in the bind
+      // dialog) are kept as they are.
+      nav_node_client_ids: [
+        ...(entryNodeId ? [entryNodeId] : []),
+        ...(poly.nav_node_client_ids ?? []).slice(1),
+      ],
     });
     close();
   };
@@ -131,6 +136,8 @@ export const PolygonEditDialog: React.FC = () => {
           </select>
           <span style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4, display: 'block' }}>
             Узел навигационного графа у входа в помещение
+            {(poly.nav_node_client_ids?.length ?? 0) > 1 &&
+              ` (ещё входов: ${poly.nav_node_client_ids.length - 1} — меняются в режиме привязки)`}
           </span>
         </div>
 

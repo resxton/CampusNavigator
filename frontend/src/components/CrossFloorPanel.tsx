@@ -154,9 +154,9 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
   const edgeLabel = (e: CrossFloorEdge) => (
     <>
-      <b>{e.from_node.floor_name}</b> · {nodeLabel(e.from_node)}
+      <b>{e.from_node.floor_name}</b> · {nodeLabel({ id: e.from_node.node_id, name: e.from_node.node_name, node_type: e.from_node.node_type })}
       <span style={{ color: '#9CA3AF', margin: '0 6px' }}>↔</span>
-      <b>{e.to_node.floor_name}</b> · {nodeLabel(e.to_node)}
+      <b>{e.to_node.floor_name}</b> · {nodeLabel({ id: e.to_node.node_id, name: e.to_node.node_name, node_type: e.to_node.node_type })}
       <span style={{ color: '#9CA3AF', marginLeft: 8 }}>~{e.cost}м</span>
     </>
   );

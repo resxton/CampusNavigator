@@ -21,7 +21,7 @@ function getSiblings(
   if (!tree.length || !breadcrumbs.length) return [];
 
   // Walk down the tree following the current breadcrumb path to reach level `index`.
-  let current: Array<Record<string, unknown>> = tree as Array<Record<string, unknown>>;
+  let current: Array<Record<string, unknown>> = tree as unknown as Array<Record<string, unknown>>;
   for (let i = 0; i < index; i++) {
     const node = current.find(item => item.id === breadcrumbs[i].id);
     if (!node) return [];
