@@ -34,4 +34,4 @@ Desktop.ini
 frontend/dist/
 frontend/node_modules/
 
-backend/bd/
+backend/db/*.db
