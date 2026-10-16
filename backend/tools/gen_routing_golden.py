@@ -319,6 +319,60 @@ def build_random_cases(count=60):
                           query={"from": frm_ref, "to": to_ref}, avoid_stairs=rng.random() < 0.4))
 
 
+def _half_away_tenth(x: float) -> float:
+    """What the old Swift `(x * 10).rounded() / 10` computes (round-half-away on x * 10)."""
+    return math.floor(x * 10 + 0.5) / 10
+
+
+def _straight(sid, a, b, c=None):
+    """room - corridor - room (- corridor - room) on one line, so the middle runs are one segment."""
+    s = Structure(sid, "Корпус 1", "Здание 1")
+    dists = [a, b] + ([c] if c is not None else [])
+    x = 0.0
+    s.node(1, 0, x, 0, "room", "A")
+    for i, d in enumerate(dists):
+        x += 100
+        last = i == len(dists) - 1
+        s.node(i + 2, 0, x, 0, "room" if last else "corridor", "B" if last else None)
+        s.edge(i + 1, i + 2, distance=d)
+    s.obj(101, 0, "A", [1])
+    s.obj(102, 0, "B", [len(dists) + 1])
+    return s
+
+
+def build_rounding_cases():
+    """Distances on the 0.1 rounding boundary: Python round(x, 1) works on the exact binary
+    value, while (x * 10).rounded() / 10 first rounds x * 10 to a double and can land on an
+    exact .5 tie (0.15 -> 0.2 vs Python 0.1). Each case asserts it really diverges under the
+    naive formula, so a future edit cannot silently turn it into a no-op."""
+    ties = [n / 100 for n in range(5, 1000, 10) if round(n / 100, 1) != _half_away_tenth(n / 100)]
+    # Step distance_m (a single edge) on a boundary value.
+    for i, x in enumerate(ties[:6]):
+        case(f"rounding_edge_{i}", [_straight(1, x, 1.0)], ref("object", 101), ref("object", 102))
+    # total_distance on a boundary value that no single edge hits: search edge pairs a + b.
+    found = []
+    for a in (1.0, 2.0, 0.5, 0.3, 0.7):
+        for n in range(5, 400, 10):
+            t = n / 100
+            b = round(t - a, 6)
+            if b > 0 and round(a + b, 1) != _half_away_tenth(a + b) and round(b, 1) == _half_away_tenth(b) \
+                    and round(a, 1) == _half_away_tenth(a):
+                found.append((a, b))
+    assert found, "no total-only rounding divergences found"
+    for i, (a, b) in enumerate(found[:6]):
+        case(f"rounding_total_{i}", [_straight(1, a, b)], ref("object", 101), ref("object", 102))
+    # Merged corridor segment distance (sum of consecutive straight edges) on a boundary value.
+    # The segment runs over edges 2..3 of the chain, so make *their* sum the boundary value.
+    seg = [(a, b) for a in (0.05, 0.1, 0.2, 0.3, 0.4) for b in (0.1, 1.0, 2.0)
+           if round(a + b, 1) != _half_away_tenth(a + b)]
+    assert seg, "no segment rounding divergences found"
+    for i, (a, b) in enumerate(seg[:4]):
+        case(f"rounding_segment_{i}", [_straight(1, 1.0, a, b)], ref("object", 101), ref("object", 102))
+    # Instruction text " ~Nм": Python round() is half-to-even (2.5 -> 2, 3.5 -> 4), not half-away.
+    for i, (a, b) in enumerate([(1.25, 1.25), (1.5, 2.0), (2.0, 2.5), (3.0, 3.5)]):
+        case(f"rounding_instruction_{i}", [_straight(1, 1.0, a, b)], ref("object", 101), ref("object", 102))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ios-dir", type=Path, default=DEFAULT_IOS_DIR if DEFAULT_IOS_DIR.parent.exists() else None)
@@ -326,6 +380,7 @@ def main():
 
     build_hand_cases()
     build_random_cases()
+    build_rounding_cases()
     names = [c["name"] for c in CASES]
     assert len(names) == len(set(names)), "duplicate case names"
 
