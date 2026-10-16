@@ -272,7 +272,7 @@ function App() {
                 pointerEvents: altHeld ? 'none' : 'auto',
               }}
             >
-              <SVGCanvas routeOverlay={routeOverlay} onNodeEdit={setEditingNode} />
+              <SVGCanvas routeOverlay={routeOverlay} onNodeEdit={setEditingNode} zoom={zoom} />
               {editingNode && (
                 <NodeEditPanel point={editingNode} onClose={() => setEditingNode(null)} />
               )}

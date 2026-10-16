@@ -48,34 +48,22 @@ export function themedSetting(key: keyof typeof LEGACY_SETTINGS_DEFAULTS, value:
   return value.toUpperCase() === LEGACY_SETTINGS_DEFAULTS[key].toUpperCase() ? THEMED_SETTINGS[key] : value;
 }
 
-// Radial pixel offset of decorative rings drawn outside the node radius
-export const NODE_RING_OFFSET = {
-  SELECT: 7,  // connect-mode selection ring
-  BOUND:  7,  // bind-mode: already-bound entry node ring
-  HINT:   6,  // bind-mode: available-to-bind hint ring
-  HOVER:  5,  // hover ring (all interactive modes)
+// Размеры холста в ЭКРАННЫХ px: маркеры и подписи компенсируют zoom (см. canvasMarkers.markerScale).
+export const CANVAS_VIEW = {
+  PIN_RADIUS:    11,   // минимальный радиус пина узла
+  VERTEX_RADIUS: 4.5,  // ручка вершины полигона
+  WAYPOINT_R:    4,    // точка излома ребра
+  HIT:           16,   // радиус зоны попадания (вершины, точки излома) в экранных px
+  EDGE_HIT:      14,   // ширина прозрачной зоны ребра
+  EDGE_WIDTH:    2,    // толщина ребра по умолчанию
+  POLYGON_STROKE: 1.5,
+  CORRIDOR_LABEL_ZOOM: 1.25, // подписи коридоров показываются, начиная с этого масштаба
 } as const;
 
-// Минимальные размеры в мировых координатах (при zoom 100% = экранные px).
-export const CANVAS_MIN = {
-  NODE_RADIUS:   11,  // радиус узла
-  HIT_RADIUS:    20,  // радиус прозрачной зоны попадания узла
-  VERTEX_RADIUS: 6,   // вершина полигона
-  WAYPOINT_R:    8,   // точка излома ребра
-  WAYPOINT_HIT:  16,  // зона попадания точки излома (логика hit-test в SVGCanvas)
-  LINE_WIDTH:    3,   // ребро
-  EDGE_HIT:      28,  // ширина прозрачной зоны ребра
-  POLYGON_STROKE: 2.5,
-} as const;
-
-export const LABEL_FONT_SIZE = {
-  POLYGON: 18,
-  NODE:    16,
-  MEASURE: 16,
-} as const;
-
-// Ширина «гало» подписей (paint-order: stroke) — читаемость поверх плана
-export const LABEL_HALO_WIDTH = 5;
+/** Непрозрачность заливки полигона: токенный акцент — лёгкая (~8%), цвет пользователя — как в настройке. */
+export function polygonFillOpacity(isThemed: boolean, polygonOpacity: number): number {
+  return isThemed ? 0.02 + polygonOpacity * 0.09 : polygonOpacity;
+}
 
 // Default floor-plan canvas dimensions (used when server returns no data)
 export const CANVAS_DEFAULTS = {

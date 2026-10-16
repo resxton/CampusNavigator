@@ -1,33 +1,22 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { Point } from '../types';
 import { suggestNodeName } from '../utils';
 import { RouteOverlay } from './RoutePreviewPanel';
 import { NavNode } from './NavNode';
-import {
-  CANVAS_COLORS, NODE_TYPE_COLOR, NODE_RING_OFFSET, LABEL_FONT_SIZE, LABEL_HALO_WIDTH, CANVAS_MIN, themedSetting,
-} from '../constants';
-
-// Стили холста: hover-состояния и reduced-motion. Цвета — только токены.
-const CANVAS_CSS = `
-.cv-node-ring { fill: none; stroke: var(--canvas-select); stroke-width: 3; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-standard); }
-.cv-node:hover .cv-node-ring { opacity: 1; }
-.cv-node--danger .cv-node-ring { stroke: var(--canvas-delete); stroke-dasharray: 5 3; }
-.cv-poly { transition: stroke-width var(--duration-fast) var(--ease-standard), fill-opacity var(--duration-fast) var(--ease-standard); }
-.cv-poly--live:hover { stroke-width: 4px !important; fill-opacity: 0.35 !important; }
-.cv-edge-hit:hover + .cv-edge { stroke-width: 6px !important; }
-.cv-label { paint-order: stroke; stroke: var(--color-surface); stroke-width: ${LABEL_HALO_WIDTH}px; stroke-linejoin: round; font-family: var(--font-sans); }
-@media (prefers-reduced-motion: reduce) {
-  .cv-node-ring, .cv-poly { transition: none; }
-}
-`;
+import { Anchored, LabelChip, markerScale, labelScale, textWidth, CHIP_H, CHIP_PAD_X } from './canvasMarkers';
+import { IconCheck } from '../ui/icons';
+import { CANVAS_COLORS, CANVAS_VIEW, polygonFillOpacity, themedSetting } from '../constants';
+import './canvas.css';
 
 interface SVGCanvasProps {
   routeOverlay?: RouteOverlay | null;
   onNodeEdit?: (point: Point) => void;
+  /** Текущий масштаб холста (App применяет его CSS-transform'ом к обёртке). */
+  zoom?: number;
 }
 
-export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }) => {
+export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, zoom: zoomProp = 1 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const store = useEditorStore();
   const {
@@ -71,18 +60,21 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
     setLastCorridorNodeId,
   } = store;
 
-  // Визуальные размеры с нижней границей (мировые координаты = экранные px при zoom 100%)
-  const nodeR     = Math.max(settings.pointRadius, CANVAS_MIN.NODE_RADIUS);
-  const vertexR   = Math.max(settings.polygonVertexRadius, CANVAS_MIN.VERTEX_RADIUS);
-  const lineW     = Math.max(settings.lineWidth, CANVAS_MIN.LINE_WIDTH);
+  // Размеры в экранных px; маркеры и подписи компенсируют zoom (см. canvasMarkers)
+  const pinR      = Math.max(settings.pointRadius, CANVAS_VIEW.PIN_RADIUS);
+  const vertexR   = Math.max(settings.polygonVertexRadius * 0.75, CANVAS_VIEW.VERTEX_RADIUS);
+  const lineW     = Math.max(settings.lineWidth, CANVAS_VIEW.EDGE_WIDTH);
   const lineColor = themedSetting('lineColor', settings.lineColor);
   const polyFill  = themedSetting('polygonFillColor', settings.polygonFillColor);
   const polyStroke = themedSetting('polygonStrokeColor', settings.polygonStrokeColor);
   const vertexColor = themedSetting('polygonVertexColor', settings.polygonVertexColor);
-  const nodeStroke = themedSetting('pointStrokeColor', settings.pointStrokeColor);
   const nodeDefaultColor = themedSetting('pointColor', settings.pointColor);
-  // Токенная заливка полигона (акцент) полупрозрачнее серой старой: масштабируем ползунок прозрачности
-  const polyFillOpacity = polyFill === settings.polygonFillColor ? settings.polygonOpacity : settings.polygonOpacity * 0.25;
+  // Токенные значения берутся из CSS-классов (canvas.css); пользовательские — инлайном
+  const customLine   = lineColor.startsWith('var(') ? undefined : lineColor;
+  const customFill   = polyFill.startsWith('var(') ? undefined : polyFill;
+  const customStroke = polyStroke.startsWith('var(') ? undefined : polyStroke;
+  const customVertex = vertexColor.startsWith('var(') ? undefined : vertexColor;
+  const polyFillOpacity = polygonFillOpacity(!customFill, settings.polygonOpacity);
 
   const CLOSE_SNAP_RADIUS = 12;
   const DRAG_THRESHOLD = 4; // px — minimum movement to treat as drag, not click
@@ -255,7 +247,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
   const handleSVGMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (mode !== 'edit') return;
     const { x, y } = getSVGCoords(e);
-    const HIT = vertexR + 10;
+    const HIT = hitWorld;
     // 1. Polygon vertices
     for (let pi = 0; pi < polygons.length; pi++) {
       const poly = polygons[pi];
@@ -271,7 +263,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
       }
     }
     // 2. Edge waypoints — Shift+click removes, plain click starts drag
-    const WP_HIT = CANVAS_MIN.WAYPOINT_HIT;
+    const WP_HIT = hitWorld;
     for (const conn of connections) {
       const wps = conn.waypoints ?? [];
       for (let wi = 0; wi < wps.length; wi++) {
@@ -399,9 +391,30 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
   const pxToMeters = (from: { x: number; y: number }, to: { x: number; y: number }) =>
     (Math.hypot(to.x - from.x, to.y - from.y) / resolution).toFixed(2);
 
+  // ---- Экранный масштаб приходит пропсом из App.tsx (без опроса геометрии каждый кадр) ----
+  // Квантуем масштаб, чтобы мелкие колебания не перерисовывали все маркеры.
+  const zoom = Math.max(0.01, Math.round(zoomProp * 200) / 200);
+  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
+  const [hoverPoly, setHoverPoly] = useState<number | null>(null);
+
+  const km = markerScale(zoom);
+  const kl = labelScale(zoom);
+  // «Экранные» px → мировые
+  const px = (n: number) => n / zoom;
+  // Зона попадания вершин/изломов (логика hit-test — в мировых координатах)
+  const hitWorld = Math.max(CANVAS_VIEW.HIT / zoom, 5);
+
+  const layout = useMemo(
+    () => computeLabelLayout({ points, polygons, zoom, km, kl, pinR, showNodeLabels: settings.askNames, bounds: { w: svgWidth * zoom, h: svgHeight * zoom } }),
+    [points, polygons, zoom, km, kl, pinR, settings.askNames, svgWidth, svgHeight],
+  );
+
+  const ghostType = nodeTypeToCreate;
+
   return (
     <svg
       ref={svgRef}
+      className="cv-root"
       width={svgWidth}
       height={svgHeight}
       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -420,10 +433,10 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         display: 'block',
         borderRadius: 'var(--radius-sm)',
         boxShadow: 'var(--shadow-1)',
+        ['--cv-zoom' as string]: zoom,
       }}
       xmlns="http://www.w3.org/2000/svg"
     >
-      <style>{CANVAS_CSS}</style>
       {/* Background image */}
       {image && (
         <image
@@ -440,43 +453,28 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         const editable     = mode === 'edit';
         const bindSelected = mode === 'bind' && bindingPolygonIndex === idx;
         const bindable     = mode === 'bind';
+        const live         = deletable || editable || bindable;
+        const hovered      = hoverPoly === idx;
         const stroke = deletable ? CANVAS_COLORS.DELETE
           : bindSelected ? CANVAS_COLORS.BIND_ACTIVE
-          : polyStroke;
+          : customStroke;
+        const fill = bindSelected ? CANVAS_COLORS.BIND_ACTIVE : deletable ? CANVAS_COLORS.DELETE : customFill;
+        const fillOp = bindSelected ? Math.max(polyFillOpacity, 0.18)
+          : deletable ? (hovered ? 0.14 : 0.05)
+          : hovered ? Math.min(polyFillOpacity + 0.08, 0.3) : polyFillOpacity;
         return (
-          <g key={`poly-${idx}`}>
-            <polygon
-              points={poly.points.map(p => `${p.x},${p.y}`).join(' ')}
-              className={deletable || editable || bindable ? 'cv-poly cv-poly--live' : 'cv-poly'}
-              strokeWidth={bindSelected ? 4.5 : CANVAS_MIN.POLYGON_STROKE}
-              strokeDasharray={deletable ? '8 5' : undefined}
-              strokeLinejoin="round"
-              fillOpacity={bindSelected ? Math.max(polyFillOpacity, 0.3) : polyFillOpacity}
-              style={{ fill: bindSelected ? CANVAS_COLORS.BIND_ACTIVE : polyFill, stroke, cursor: deletable || editable || bindable ? 'pointer' : 'default' }}
-              onClick={(e) => handlePolygonClick(e, idx)}
-            />
-            {poly.name && (
-              <text
-                x={poly.points.reduce((s, p) => s + p.x, 0) / poly.points.length}
-                y={poly.points.reduce((s, p) => s + p.y, 0) / poly.points.length}
-                className="cv-label"
-                fontSize={LABEL_FONT_SIZE.POLYGON} fontWeight={700}
-                style={{ fill: CANVAS_COLORS.TEXT }}
-                textAnchor="middle" dominantBaseline="middle" pointerEvents="none"
-              >
-                {poly.name}
-              </text>
-            )}
-            {poly.points.map((pt, pidx) => (
-              <circle
-                key={`vertex-${idx}-${pidx}`}
-                cx={pt.x} cy={pt.y}
-                r={vertexR + (editable ? 2 : 0)}
-                style={{ fill: vertexColor, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }}
-                cursor={editable ? (draggingVertex?.polyIdx === idx && draggingVertex?.vtxIdx === pidx ? 'grabbing' : 'grab') : 'default'}
-              />
-            ))}
-          </g>
+          <polygon
+            key={`poly-${idx}`}
+            points={poly.points.map(p => `${p.x},${p.y}`).join(' ')}
+            className={live ? 'cv-poly cv-poly--live' : 'cv-poly'}
+            strokeWidth={px(bindSelected ? 2.5 : hovered ? 2 : CANVAS_VIEW.POLYGON_STROKE)}
+            strokeDasharray={deletable ? `${px(6)} ${px(4)}` : undefined}
+            fillOpacity={fillOp}
+            style={{ fill, stroke }}
+            onClick={(e) => handlePolygonClick(e, idx)}
+            onMouseEnter={() => setHoverPoly(idx)}
+            onMouseLeave={() => setHoverPoly((cur) => (cur === idx ? null : cur))}
+          />
         );
       })}
 
@@ -497,9 +495,9 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
               <polyline
                 points={polyStr}
                 fill="none"
-                className="cv-edge-hit"
+                className={deletable ? 'cv-edge-hit cv-edge-hit--delete' : 'cv-edge-hit'}
                 style={{ stroke: 'transparent' }}
-                strokeWidth={Math.max(lineW, CANVAS_MIN.EDGE_HIT)}
+                strokeWidth={px(Math.max(lineW, CANVAS_VIEW.EDGE_HIT))}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 cursor={deletable ? 'pointer' : 'crosshair'}
@@ -509,71 +507,13 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
             <polyline
               points={polyStr}
               className="cv-edge"
-              fill="none"
-              style={{ stroke: deletable ? CANVAS_COLORS.DELETE : lineColor }}
-              strokeWidth={lineW}
-              strokeDasharray={deletable ? '8 5' : undefined}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              pointerEvents="none"
+              style={deletable ? { stroke: 'color-mix(in srgb, var(--canvas-delete) 70%, transparent)' } : customLine ? { stroke: customLine } : undefined}
+              strokeWidth={px(lineW)}
+              strokeDasharray={deletable ? `${px(6)} ${px(4)}` : undefined}
             />
-            {/* Waypoint handles in edit mode */}
-            {editable && wps.map((w, wi) => {
-              const isDragging = draggingWaypointRef.current?.fromId === conn.from_id
-                              && draggingWaypointRef.current?.toId   === conn.to_id
-                              && draggingWaypointRef.current?.index  === wi;
-              return (
-                <circle
-                  key={`wp-${conn.from_id}-${conn.to_id}-${wi}`}
-                  cx={w.x} cy={w.y} r={isDragging ? CANVAS_MIN.WAYPOINT_R + 2 : CANVAS_MIN.WAYPOINT_R}
-                  style={{ fill: CANVAS_COLORS.SURFACE, stroke: lineColor }}
-                  strokeWidth={3}
-                  cursor={isDragging ? 'grabbing' : 'grab'}
-                />
-              );
-            })}
           </g>
         );
       })}
-
-      {/* Measurement segments */}
-      {measurementSegments.map((seg, idx) => {
-        const mx = (seg.from.x + seg.to.x) / 2;
-        const my = (seg.from.y + seg.to.y) / 2;
-        return (
-          <g key={`measure-${idx}`}>
-            <line
-              x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y}
-              style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth="3" strokeDasharray="8 4" pointerEvents="none"
-            />
-            <circle cx={seg.from.x} cy={seg.from.y} r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
-            <circle cx={seg.to.x}   cy={seg.to.y}   r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
-            <text x={mx} y={my - 10} className="cv-label" fontSize={LABEL_FONT_SIZE.MEASURE} fontWeight={600} style={{ fill: CANVAS_COLORS.MEASURE }} textAnchor="middle" pointerEvents="none">
-              {pxToMeters(seg.from, seg.to)} м
-            </text>
-          </g>
-        );
-      })}
-
-      {/* Measurement preview */}
-      {mode === 'measure' && measureStart && previewPoint && (
-        <g>
-          <line
-            x1={measureStart.x} y1={measureStart.y}
-            x2={previewPoint.x} y2={previewPoint.y}
-            style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth="3" strokeDasharray="8 4" pointerEvents="none"
-          />
-          <circle cx={measureStart.x} cy={measureStart.y} r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
-          <text
-            x={(measureStart.x + previewPoint.x) / 2}
-            y={(measureStart.y + previewPoint.y) / 2 - 10}
-            className="cv-label" fontWeight={600}
-            fontSize={LABEL_FONT_SIZE.MEASURE} style={{ fill: CANVAS_COLORS.MEASURE }} textAnchor="middle" pointerEvents="none"
-          >
-            {pxToMeters(measureStart, previewPoint)} м
-          </text>
-        </g>
-      )}
 
       {/* Binding lines: polygon centroid → entry nav-nodes */}
       {polygons.map((poly, idx) => {
@@ -591,10 +531,10 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
                 <line
                   key={`bind-${idx}-${nodeId}`}
                   x1={cx} y1={cy} x2={node.x} y2={node.y}
-                  style={{ stroke: isSelected ? CANVAS_COLORS.BIND_ACTIVE : CANVAS_COLORS.BIND_INACTIVE }}
-                  strokeWidth={isSelected ? 3.5 : 2}
-                  strokeDasharray="6 4"
-                  opacity={isSelected ? 1 : 0.6}
+                  style={{ stroke: isSelected ? CANVAS_COLORS.BIND_ACTIVE : 'var(--cv-link)' }}
+                  strokeWidth={px(isSelected ? 2 : 1.5)}
+                  strokeDasharray={`${px(isSelected ? 5 : 3)} ${px(4)}`}
+                  strokeLinecap="round"
                 />
               );
             })}
@@ -602,18 +542,93 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         );
       })}
 
-      {/* Points (nav-nodes) */}
-      {points.map((point) => {
+      {/* Polygon names */}
+      {polygons.map((poly, idx) => {
+        const l = layout.polygons.get(idx);
+        if (!poly.name || !l || (!l.visible && hoverPoly !== idx)) return null;
+        return (
+          <Anchored key={`poly-label-${idx}`} x={l.cx} y={l.cy} zoom={zoom} screenScale={kl} pointerEvents="none">
+            <text className="cv-poly-label" textAnchor="middle" dominantBaseline="central">{poly.name}</text>
+          </Anchored>
+        );
+      })}
+
+      {/* Edge waypoints (edit mode) */}
+      {mode === 'edit' && connections.map((conn) => (conn.waypoints ?? []).map((w, wi) => {
+        const isDragging = draggingWaypointRef.current?.fromId === conn.from_id
+                        && draggingWaypointRef.current?.toId   === conn.to_id
+                        && draggingWaypointRef.current?.index  === wi;
+        return (
+          <Anchored key={`wp-${conn.from_id}-${conn.to_id}-${wi}`} x={w.x} y={w.y} zoom={zoom} screenScale={km}
+            className="cv-handle-wrap" style={{ cursor: isDragging ? 'grabbing' : 'grab' }} pointerEvents="none">
+            <circle className="cv-waypoint" r={isDragging ? CANVAS_VIEW.WAYPOINT_R + 1.5 : CANVAS_VIEW.WAYPOINT_R} strokeWidth={1.75}
+              style={customLine ? { stroke: customLine } : undefined} />
+          </Anchored>
+        );
+      }))}
+
+      {/* Polygon vertex handles: hover / edit / polygon modes only */}
+      {polygons.map((poly, idx) => {
+        const show = mode === 'edit' || mode === 'polygon' || hoverPoly === idx || (mode === 'bind' && bindingPolygonIndex === idx);
+        if (!show) return null;
+        return (
+          <g key={`handles-${idx}`} pointerEvents="none">
+            {poly.points.map((pt, pidx) => {
+              const dragged = draggingVertex?.polyIdx === idx && draggingVertex?.vtxIdx === pidx;
+              return (
+                <Anchored key={`vertex-${idx}-${pidx}`} x={pt.x} y={pt.y} zoom={zoom} screenScale={km} className="cv-handle-wrap">
+                  <circle className="cv-handle" r={dragged ? vertexR + 1.5 : vertexR} strokeWidth={1.75}
+                    style={customVertex ? { stroke: customVertex } : undefined} />
+                </Anchored>
+              );
+            })}
+          </g>
+        );
+      })}
+
+      {/* Measurement segments */}
+      {measurementSegments.map((seg, idx) => {
+        const mx = (seg.from.x + seg.to.x) / 2;
+        const my = (seg.from.y + seg.to.y) / 2;
+        return (
+          <g key={`measure-${idx}`} pointerEvents="none">
+            <line
+              x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y}
+              style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth={px(2)} strokeDasharray={`${px(6)} ${px(4)}`} strokeLinecap="round"
+            />
+            <MeasureEnd x={seg.from.x} y={seg.from.y} zoom={zoom} k={km} />
+            <MeasureEnd x={seg.to.x} y={seg.to.y} zoom={zoom} k={km} />
+            <Anchored x={mx} y={my} zoom={zoom} screenScale={kl}>
+              <LabelChip cx={0} cy={0} tone="measure" text={`${pxToMeters(seg.from, seg.to)} м`} />
+            </Anchored>
+          </g>
+        );
+      })}
+
+      {/* Measurement preview */}
+      {mode === 'measure' && measureStart && previewPoint && (
+        <g pointerEvents="none">
+          <line
+            x1={measureStart.x} y1={measureStart.y}
+            x2={previewPoint.x} y2={previewPoint.y}
+            style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth={px(2)} strokeDasharray={`${px(6)} ${px(4)}`} strokeLinecap="round"
+          />
+          <MeasureEnd x={measureStart.x} y={measureStart.y} zoom={zoom} k={km} />
+          <Anchored x={(measureStart.x + previewPoint.x) / 2} y={(measureStart.y + previewPoint.y) / 2} zoom={zoom} screenScale={kl}>
+            <LabelChip cx={0} cy={0} tone="measure" text={`${pxToMeters(measureStart, previewPoint)} м`} />
+          </Anchored>
+        </g>
+      )}
+
+      {/* Points (nav-nodes): corridors below, typed pins above */}
+      {[...points].sort((a, b) => Number(a.node_type !== 'corridor') - Number(b.node_type !== 'corridor')).map((point) => {
         const isSelected     = mode === 'connect' && selectedPoints.includes(point.id);
         const isDraggingThis = draggingId === point.id;
-        const fill           = isSelected ? CANVAS_COLORS.SELECT : (NODE_TYPE_COLOR[point.node_type] || nodeDefaultColor);
-        const stroke         = isSelected ? CANVAS_COLORS.SURFACE : nodeStroke;
         const bindNotAllowed = mode === 'bind' && (point.node_type === 'corridor' || point.node_type === 'passage');
         const nodeCursor     = bindNotAllowed ? 'not-allowed'
           : mode === 'edit' ? (isDraggingThis ? 'grabbing' : 'grab')
           : mode === 'create' || mode === 'polygon' || mode === 'measure' ? 'crosshair'
           : 'pointer';
-        const r              = nodeR;
 
         const isBound = mode === 'bind' && bindingPolygonIndex !== null &&
           (polygons[bindingPolygonIndex]?.nav_node_client_ids ?? []).includes(point.id);
@@ -621,120 +636,226 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
           point.node_type !== 'corridor' && point.node_type !== 'passage' && !isBound;
 
         return (
-          <g key={`point-${point.id}`}>
-            {/* Selection ring (connect mode) */}
-            {isSelected && (
-              <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.SELECT}
-                fill="none" style={{ stroke: CANVAS_COLORS.SELECT }} strokeWidth="3" pointerEvents="none" />
-            )}
-            {/* Bound entry-node ring (bind mode) */}
-            {isBound && (
-              <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.BOUND}
-                fill="none" style={{ stroke: CANVAS_COLORS.BIND_ACTIVE }} strokeWidth="4" pointerEvents="none" />
-            )}
-            {/* Bindable-but-not-yet-bound hint ring */}
-            {isBindableRoom && (
-              <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.HINT}
-                fill="none" style={{ stroke: CANVAS_COLORS.BIND_HINT }} strokeWidth="2.5" strokeDasharray="4 3" pointerEvents="none" />
-            )}
-            <NavNode
-              point={point} r={r} fill={fill} stroke={stroke} cursor={nodeCursor}
-              interactive={mode !== 'create' && mode !== 'polygon' && mode !== 'measure'}
-              danger={mode === 'delete'}
-              onClick={(e) => handlePointClick(e, point)}
-              onMouseDown={(e) => handlePointMouseDown(e, point.id)}
-            />
-            {/* Label */}
-            {settings.askNames && point.name && (
-              <text
-                x={point.x + r + 6} y={point.y - 6}
-                className="cv-label" fontWeight={600}
-                fontSize={LABEL_FONT_SIZE.NODE} style={{ fill: CANVAS_COLORS.TEXT }} pointerEvents="none"
-              >
-                {point.name}
-              </text>
-            )}
-          </g>
+          <NavNode
+            key={`point-${point.id}`}
+            point={point} r={pinR} zoom={zoom} markerScale={km} cursor={nodeCursor}
+            fallbackColor={nodeDefaultColor}
+            interactive={mode !== 'create' && mode !== 'polygon' && mode !== 'measure'}
+            danger={mode === 'delete'}
+            selected={isSelected}
+            bound={isBound}
+            bindable={isBindableRoom}
+            dimmed={bindNotAllowed}
+            onHover={(h) => setHoverNodeId((cur) => (h ? point.id : cur === point.id ? null : cur))}
+            onClick={(e) => handlePointClick(e, point)}
+            onMouseDown={(e) => handlePointMouseDown(e, point.id)}
+          />
         );
       })}
 
+      {/* Node labels */}
+      {points.map((point) => {
+        const l = layout.nodes.get(point.id);
+        if (!l || !point.name || !l.visible || hoverNodeId === point.id) return null;
+        return (
+          <Anchored key={`label-${point.id}`} x={point.x} y={point.y} zoom={zoom} screenScale={kl} pointerEvents="none">
+            {l.quiet
+              ? <text className="cv-label-quiet" x={l.cx} y={l.cy} textAnchor="middle" dominantBaseline="central">{point.name}</text>
+              : <LabelChip cx={l.cx} cy={l.cy} text={point.name} textW={l.textW} />}
+          </Anchored>
+        );
+      })}
+
+      {/* Hovered node label — always on top, even if hidden by the layout */}
+      {hoverNodeId && (() => {
+        const point = points.find(p => p.id === hoverNodeId);
+        const l = point && layout.nodes.get(hoverNodeId);
+        if (!point || !point.name || !l) return null;
+        return (
+          <Anchored x={point.x} y={point.y} zoom={zoom} screenScale={kl} pointerEvents="none">
+            <LabelChip cx={l.cx} cy={l.cy} text={point.name} />
+          </Anchored>
+        );
+      })()}
+
       {/* Polygon being drawn */}
       {mode === 'polygon' && polygonPoints.length > 0 && (
-        <g>
+        <g pointerEvents="none">
           <polygon
             points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')}
-            style={{ fill: polyFill, stroke: polyStroke }}
-            strokeWidth="3"
-            strokeDasharray="8 4"
-            strokeLinejoin="round"
-            fillOpacity={polyFillOpacity}
-            opacity="0.7"
+            className="cv-poly"
+            style={{ fill: customFill, stroke: customStroke ?? 'var(--color-accent)' }}
+            strokeWidth={px(1.75)}
+            strokeDasharray={`${px(6)} ${px(4)}`}
+            fillOpacity={Math.max(polyFillOpacity, 0.1)}
           />
+          {previewPoint && !isNearFirst && (
+            <line
+              x1={polygonPoints[polygonPoints.length - 1].x} y1={polygonPoints[polygonPoints.length - 1].y}
+              x2={previewPoint.x} y2={previewPoint.y}
+              style={{ stroke: 'var(--color-accent)' }} strokeWidth={px(1.75)} strokeDasharray={`${px(2)} ${px(4)}`} strokeLinecap="round" opacity={0.7}
+            />
+          )}
           {polygonPoints.map((pt, idx) => {
             const isFirst    = idx === 0 && polygonPoints.length >= 3;
             const snapActive = isFirst && isNearFirst;
             return (
-              <g key={`preview-vertex-${idx}`}>
+              <Anchored key={`preview-vertex-${idx}`} x={pt.x} y={pt.y} zoom={zoom} screenScale={km}>
                 {isFirst && (
-                  <circle
-                    cx={pt.x} cy={pt.y}
-                    r={vertexR + (snapActive ? 8 : 5)}
-                    fill="none" style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth={snapActive ? 4 : 2.5}
-                    opacity={snapActive ? 1 : 0.5} pointerEvents="none"
-                  />
+                  <circle className="cv-ring" r={vertexR + (snapActive ? 7 : 4.5)}
+                    style={{ stroke: 'var(--color-accent)', strokeWidth: snapActive ? 2.25 : 1.5, fill: snapActive ? 'var(--color-focus-halo)' : 'none' }}
+                    opacity={snapActive ? 1 : 0.6} />
                 )}
-                <circle
-                  cx={pt.x} cy={pt.y}
-                  r={vertexR}
-                  style={{ fill: isFirst ? CANVAS_COLORS.MEASURE : vertexColor, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }}
-                  pointerEvents="none"
-                />
-              </g>
+                <circle className="cv-handle" r={vertexR} strokeWidth={1.75}
+                  style={isFirst ? { fill: 'var(--color-accent)', stroke: 'var(--color-surface)' } : undefined} />
+              </Anchored>
             );
           })}
         </g>
       )}
 
-      {/* Ghost cursor — create / polygon (hidden when snapping to first vertex) */}
-      {previewPoint && (mode === 'create' || mode === 'polygon') && !isNearFirst && (
-        <circle
-          cx={previewPoint.x} cy={previewPoint.y}
-          r={nodeR}
-          style={{ fill: nodeDefaultColor }}
-          opacity="0.5" pointerEvents="none"
-        />
+      {/* Ghost cursor — create (typed pin) / polygon (crosshair dot); hidden when snapping to first vertex */}
+      {previewPoint && mode === 'create' && (
+        <Anchored x={previewPoint.x} y={previewPoint.y} zoom={zoom} screenScale={km} opacity={0.65} pointerEvents="none">
+          <GhostPin type={ghostType} r={pinR} fallback={nodeDefaultColor} />
+        </Anchored>
+      )}
+      {previewPoint && mode === 'polygon' && !isNearFirst && (
+        <Anchored x={previewPoint.x} y={previewPoint.y} zoom={zoom} screenScale={km} pointerEvents="none">
+          <circle className="cv-handle" r={3.5} strokeWidth={1.75} style={{ fill: 'var(--color-accent)', stroke: 'var(--color-surface)' }} opacity={0.8} />
+        </Anchored>
       )}
 
       {/* Ghost cursor — measure (before first click) */}
       {previewPoint && mode === 'measure' && !measureStart && (
-        <circle
-          cx={previewPoint.x} cy={previewPoint.y}
-          r={6} style={{ fill: CANVAS_COLORS.MEASURE }} opacity="0.6" pointerEvents="none"
-        />
+        <g opacity={0.7}><MeasureEnd x={previewPoint.x} y={previewPoint.y} zoom={zoom} k={km} /></g>
       )}
 
       {/* Route preview overlay */}
-      {routeOverlay && routeOverlay.polyline.length >= 2 && (
-        <g pointerEvents="none">
-          <polyline
-            points={routeOverlay.polyline.map(p => `${p.x},${p.y}`).join(' ')}
-            fill="none"
-            style={{ stroke: CANVAS_COLORS.ROUTE }}
-            strokeWidth={5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={0.9}
-          />
-          {routeOverlay.stepMarkers.map((marker, i) => (
-            <g key={`step-${i}`}>
-              <circle cx={marker.x} cy={marker.y} r={8}
-                style={{ fill: CANVAS_COLORS.SURFACE, stroke: CANVAS_COLORS.ROUTE }} strokeWidth={3} />
-              <circle cx={marker.x} cy={marker.y} r={12}
-                fill="none" style={{ stroke: CANVAS_COLORS.ROUTE }} strokeWidth={1.5} opacity={0.5} />
-            </g>
-          ))}
-        </g>
-      )}
+      {routeOverlay && routeOverlay.polyline.length >= 2 && (() => {
+        const pts = routeOverlay.polyline.map(p => `${p.x},${p.y}`).join(' ');
+        const markers = routeOverlay.stepMarkers;
+        return (
+          <g pointerEvents="none">
+            <polyline points={pts} fill="none" style={{ stroke: 'var(--color-surface)' }}
+              strokeWidth={px(8)} strokeLinecap="round" strokeLinejoin="round" opacity={0.95} />
+            <polyline points={pts} fill="none" style={{ stroke: CANVAS_COLORS.ROUTE }}
+              strokeWidth={px(4)} strokeLinecap="round" strokeLinejoin="round" />
+            {markers.map((marker, i) => {
+              const isStart = i === 0 && markers.length > 1;
+              const isEnd = i === markers.length - 1;
+              return (
+                <Anchored key={`step-${i}`} x={marker.x} y={marker.y} zoom={zoom} screenScale={km}>
+                  {isEnd ? (
+                    <>
+                      <circle r={pinR + 6} style={{ fill: 'color-mix(in srgb, var(--canvas-route) 18%, transparent)' }} />
+                      <circle r={pinR} style={{ fill: CANVAS_COLORS.ROUTE, stroke: 'var(--color-surface)', strokeWidth: 2 }} />
+                      <IconCheck size={pinR * 1.2} x={-pinR * 0.6} y={-pinR * 0.6} color="var(--color-on-accent)" strokeWidth={2.4} />
+                    </>
+                  ) : isStart ? (
+                    <>
+                      <circle r={pinR - 1} style={{ fill: 'var(--color-surface)', stroke: CANVAS_COLORS.ROUTE, strokeWidth: 2.5 }} />
+                      <circle r={pinR * 0.38} style={{ fill: CANVAS_COLORS.ROUTE }} />
+                    </>
+                  ) : (
+                    <circle r={4.5} style={{ fill: 'var(--color-surface)', stroke: CANVAS_COLORS.ROUTE, strokeWidth: 2 }} />
+                  )}
+                </Anchored>
+              );
+            })}
+          </g>
+        );
+      })()}
     </svg>
   );
 };
+
+function MeasureEnd({ x, y, zoom, k }: { x: number; y: number; zoom: number; k: number }) {
+  return (
+    <Anchored x={x} y={y} zoom={zoom} screenScale={k}>
+      <circle r={5} style={{ fill: 'var(--color-surface)', stroke: CANVAS_COLORS.MEASURE, strokeWidth: 2 }} />
+      <circle r={1.75} style={{ fill: CANVAS_COLORS.MEASURE }} />
+    </Anchored>
+  );
+}
+
+function GhostPin({ type, r, fallback }: { type: Point['node_type']; r: number; fallback: string }) {
+  return (
+    <NavNode
+      point={{ id: 'ghost', x: 0, y: 0, node_type: type }}
+      r={r} zoom={1} markerScale={1} cursor="crosshair" interactive={false} fallbackColor={fallback}
+      onClick={() => undefined} onMouseDown={() => undefined}
+    />
+  );
+}
+
+// ---- Раскладка подписей (экранные px; без физики: жадный выбор из 4 позиций, иначе скрыть) ----
+
+interface Rect { x0: number; y0: number; x1: number; y1: number }
+const hits = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+const norm = (s?: string) => (s ?? '').trim().toLowerCase();
+
+interface NodeLabelPos { cx: number; cy: number; visible: boolean; quiet: boolean; textW: number }
+interface PolyLabelPos { cx: number; cy: number; visible: boolean }
+
+function computeLabelLayout({ points, polygons, zoom, km, kl, pinR, showNodeLabels, bounds }: {
+  points: Point[];
+  polygons: { points: { x: number; y: number }[]; name?: string; nav_node_client_ids: string[] }[];
+  zoom: number; km: number; kl: number; pinR: number; showNodeLabels: boolean; bounds: { w: number; h: number };
+}) {
+  const placed: Rect[] = [];
+  const polyOut = new Map<number, PolyLabelPos>();
+  const nodeOut = new Map<string, NodeLabelPos>();
+
+  // 1. Названия помещений: по центру фигуры; скрываем, если шире самой фигуры
+  polygons.forEach((poly, idx) => {
+    if (!poly.name || poly.points.length === 0) return;
+    const cx = poly.points.reduce((s, p) => s + p.x, 0) / poly.points.length;
+    const cy = poly.points.reduce((s, p) => s + p.y, 0) / poly.points.length;
+    const w = (textWidth(poly.name, 600) + 8) * kl, h = 20 * kl;
+    const xs = poly.points.map(p => p.x * zoom), ys = poly.points.map(p => p.y * zoom);
+    const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    const r: Rect = { x0: cx * zoom - w / 2, y0: cy * zoom - h / 2, x1: cx * zoom + w / 2, y1: cy * zoom + h / 2 };
+    const fits = w <= bw * 1.15 && h <= bh * 0.9 && !placed.some(p => hits(p, r));
+    if (fits) placed.push(r);
+    polyOut.set(idx, { cx, cy, visible: fits });
+  });
+
+  // 2. Маркеры — препятствия для подписей
+  const markerR = (p: Point) => (p.node_type === 'corridor' ? Math.max(4.5, pinR * 0.42) : pinR) * km;
+  for (const p of points) {
+    if (p.node_type === 'corridor') continue; // тихие точки подписи не блокируют
+    const rr = markerR(p) + 2;
+    placed.push({ x0: p.x * zoom - rr, y0: p.y * zoom - rr, x1: p.x * zoom + rr, y1: p.y * zoom + rr });
+  }
+
+  // 3. Подписи узлов: сначала типизированные, затем (при достаточном масштабе) коридорные
+  const sameAsPoly = (p: Point) => polygons.some(poly => (poly.nav_node_client_ids ?? []).includes(p.id) && norm(poly.name) === norm(p.name));
+  const ordered = [...points.filter(p => p.node_type !== 'corridor'), ...points.filter(p => p.node_type === 'corridor')];
+  for (const p of ordered) {
+    if (!p.name) continue;
+    const quiet = p.node_type === 'corridor';
+    const textW = textWidth(p.name, 500);
+    const w = (quiet ? textW + 4 : textW + CHIP_PAD_X * 2) * kl;
+    const h = (quiet ? 16 : CHIP_H) * kl;
+    const off = markerR(p) + 5;
+    const nx = p.x * zoom, ny = p.y * zoom;
+    const cands: Rect[] = [
+      { x0: nx + off, y0: ny - h / 2, x1: nx + off + w, y1: ny + h / 2 },          // справа
+      { x0: nx - off - w, y0: ny - h / 2, x1: nx - off, y1: ny + h / 2 },          // слева
+      { x0: nx - w / 2, y0: ny - off - h, x1: nx + w / 2, y1: ny - off },          // сверху
+      { x0: nx - w / 2, y0: ny + off, x1: nx + w / 2, y1: ny + off + h },          // снизу
+    ];
+    const allowed = showNodeLabels && !sameAsPoly(p) && (!quiet || zoom >= CANVAS_VIEW.CORRIDOR_LABEL_ZOOM);
+    const inside = (c: Rect) => c.x0 >= 0 && c.y0 >= 0 && c.x1 <= bounds.w && c.y1 <= bounds.h;
+    const free = allowed ? cands.find(c => inside(c) && !placed.some(o => hits(o, c))) : undefined;
+    const chosen = free ?? cands[0];
+    if (free) placed.push({ x0: free.x0 - 2, y0: free.y0 - 2, x1: free.x1 + 2, y1: free.y1 + 2 });
+    nodeOut.set(p.id, {
+      cx: ((chosen.x0 + chosen.x1) / 2 - nx) / kl,
+      cy: ((chosen.y0 + chosen.y1) / 2 - ny) / kl,
+      visible: !!free, quiet, textW,
+    });
+  }
+  return { polygons: polyOut, nodes: nodeOut };
+}

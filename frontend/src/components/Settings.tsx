@@ -2,7 +2,8 @@ import React from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { EditorSettings } from '../types';
 import { Button, NumberField, Section, Toggle } from '../ui';
-import { themedSetting } from '../constants';
+import { NodeTypeIcon } from '../ui/icons';
+import { themedSetting, polygonFillOpacity } from '../constants';
 import { ColorField } from './panelParts';
 import './panels.css';
 
@@ -30,25 +31,37 @@ export const Settings: React.FC = () => {
   };
 
   const fillColor = themedSetting('polygonFillColor', settings.polygonFillColor);
-  const fillOpacity = fillColor === settings.polygonFillColor ? settings.polygonOpacity : settings.polygonOpacity * 0.25;
+  const fillOpacity = polygonFillOpacity(fillColor.startsWith('var('), settings.polygonOpacity);
   const strokeColor = themedSetting('polygonStrokeColor', settings.polygonStrokeColor);
+  const customStroke = strokeColor.startsWith('var(') ? undefined : strokeColor;
   const vertexColor = themedSetting('polygonVertexColor', settings.polygonVertexColor);
   const lineColor = themedSetting('lineColor', settings.lineColor);
-  const pointColor = themedSetting('pointColor', settings.pointColor);
-  const pointStroke = themedSetting('pointStrokeColor', settings.pointStrokeColor);
 
   return (
     <div className="pn-inspector">
       <Section title="Как выглядит план">
         <svg className="pn-preview" viewBox="0 0 240 90" role="img" aria-label="Пример: так будут выглядеть помещение, точки и линия">
-          <polygon points="20,12 120,12 120,78 20,78" style={{ fill: fillColor, stroke: strokeColor }} fillOpacity={fillOpacity} strokeWidth={2} />
+          <polygon points="20,12 120,12 120,78 20,78" strokeLinejoin="round" strokeWidth={1.5}
+            style={{ fill: fillColor, stroke: customStroke ?? 'color-mix(in srgb, var(--color-accent) 55%, transparent)' }} fillOpacity={fillOpacity} />
           {[[20, 12], [120, 12], [120, 78], [20, 78]].map(([x, y]) => (
-            <circle key={`${x}-${y}`} cx={x} cy={y} r={settings.polygonVertexRadius} style={{ fill: vertexColor }} />
+            <circle key={`${x}-${y}`} cx={x} cy={y} r={Math.max(settings.polygonVertexRadius * 0.75, 4.5)} strokeWidth={1.75}
+              style={{ fill: 'var(--color-surface)', stroke: vertexColor.startsWith('var(') ? 'var(--color-accent)' : vertexColor }} />
           ))}
-          <line x1={70} y1={45} x2={200} y2={45} style={{ stroke: lineColor }} strokeWidth={settings.lineWidth} />
-          {[70, 200].map((x) => (
-            <circle key={x} cx={x} cy={45} r={settings.pointRadius} style={{ fill: pointColor, stroke: pointStroke }} strokeWidth={2} />
-          ))}
+          <text x={70} y={31} textAnchor="middle" dominantBaseline="central"
+            style={{ fill: 'var(--color-text-secondary)', fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-sans)' }}>Аудитория</text>
+          <line x1={70} y1={52} x2={200} y2={52} strokeLinecap="round" strokeWidth={Math.max(settings.lineWidth, 2)}
+            style={{ stroke: lineColor.startsWith('var(') ? 'color-mix(in srgb, var(--color-accent) 60%, transparent)' : lineColor }} />
+          <circle cx={135} cy={52} r={4.5} strokeWidth={1.75} style={{ fill: 'var(--node-corridor)', stroke: 'var(--color-surface)' }} />
+          {([[70, 'room'], [200, 'exit']] as const).map(([x, t]) => {
+            const r = Math.max(settings.pointRadius, 11);
+            return (
+              <g key={x}>
+                <circle cx={x} cy={52} r={r + 2} style={{ fill: 'var(--color-surface)' }} opacity={0.9} />
+                <circle cx={x} cy={52} r={r} strokeWidth={2} style={{ fill: 'var(--color-surface)', stroke: `var(--node-${t})` }} />
+                <NodeTypeIcon type={t} size={Math.round(r * 1.3)} x={x - Math.round(r * 1.3) / 2} y={52 - Math.round(r * 1.3) / 2} strokeWidth={2.1} />
+              </g>
+            );
+          })}
         </svg>
         <p className="pn-muted">Пример обновляется сразу при изменении настроек.</p>
       </Section>
