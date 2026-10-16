@@ -68,11 +68,13 @@ export async function loadPlanGraph(planId: number): Promise<PlanGraphData> {
 }
 
 export async function savePlanGraph(planId: number, payload: SavePayload): Promise<PlanGraphData> {
-  return request<PlanGraphData>(`/admin/plans/${planId}/graph`, {
+  const result = await request<PlanGraphData>(`/admin/plans/${planId}/graph`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  window.dispatchEvent(new Event(GRAPH_SAVED_EVENT));
+  return result;
 }
 
 // GET /admin/plans/tree
@@ -90,9 +92,87 @@ export async function createBuilding(campus_id: number, name: string): Promise<{
 export async function createStructure(building_id: number, name: string): Promise<{ id: number; name: string }> {
   return request('/admin/structures', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ building_id, name }) });
 }
-export async function createFloor(structure_id: number, name: string, sort_order?: number): Promise<{ id: number; name: string }> {
-  return request('/admin/floors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structure_id, name, ...(sort_order !== undefined ? { sort_order } : {}) }) });
+export async function createFloor(structure_id: number, name: string, sort_order?: number, level?: number | null): Promise<{ id: number; name: string }> {
+  return request('/admin/floors', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structure_id, name,
+      ...(sort_order !== undefined ? { sort_order } : {}),
+      ...(level != null ? { level } : {}),
+    }),
+  });
 }
+
+export interface FloorOut {
+  id: number;
+  structure_id: number;
+  name: string;
+  sort_order: number;
+  level: number | null;
+  plan_id: number | null;
+}
+
+// GET /admin/floors?structure_id= — этажи структуры вместе с level
+export async function getFloors(structureId: number): Promise<FloorOut[]> {
+  return request<FloorOut[]>(`/admin/floors?structure_id=${structureId}`);
+}
+
+// PATCH /admin/floors/{id} — level: null сбрасывает уровень (берётся из названия)
+export async function patchFloorLevel(floorId: number, level: number | null): Promise<FloorOut> {
+  return request<FloorOut>(`/admin/floors/${floorId}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
+  });
+}
+
+// ── Шахты лестниц и лифтов ────────────────────────────────────────────────────
+
+export type ShaftKind = 'stairs' | 'elevator';
+
+export interface ShaftNode {
+  node_id: number;
+  plan_id: number;
+  floor_id: number;
+  floor_name: string;
+  level: number | null;
+  node_name: string | null;
+}
+
+export interface Shaft {
+  id: number;
+  structure_id: number;
+  kind: ShaftKind;
+  name: string;
+  nodes: ShaftNode[];
+}
+
+export async function getShafts(structureId: number): Promise<Shaft[]> {
+  return request<Shaft[]>(`/admin/shafts?structure_id=${structureId}`);
+}
+
+export async function createShaft(data: { structure_id: number; kind: ShaftKind; name: string; node_ids?: number[] }): Promise<Shaft> {
+  return request<Shaft>('/admin/shafts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+}
+
+export async function renameShaft(id: number, name: string): Promise<Shaft> {
+  return request<Shaft>(`/admin/shafts/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+  });
+}
+
+// 204 без тела; узлы шахты остаются, но отвязываются
+export async function deleteShaft(id: number): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`${API_BASE}/admin/shafts/${id}`, {
+    method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (res.status === 401 || res.status === 403) clearToken();
+  if (!res.ok) throw new Error(`DELETE /admin/shafts/${id} → ${res.status}: ${await res.text().catch(() => res.statusText)}`);
+}
+
+/** Событие после успешного сохранения графа: шахты на сервере могли измениться. */
+export const GRAPH_SAVED_EVENT = 'vkrb-graph-saved';
 
 export type BreadcrumbLevel = 'campus' | 'building' | 'structure' | 'floor';
 export interface Breadcrumb { id: number; name: string; level: BreadcrumbLevel; }

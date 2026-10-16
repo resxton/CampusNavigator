@@ -146,3 +146,15 @@
 
 /* Заголовки диалогов редактора: 18px/600 (общий ui-dialog задаёт 16px). */
 .ui-dialog__title { font-size: 18px; font-weight: var(--fw-semibold); letter-spacing: var(--ls-tight); line-height: var(--lh-snug); }
+
+/* ---------- Шахты ---------- */
+.pn-subform { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
+.pn-shafts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pn-shaft { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.pn-shaft:first-child { border-top: 0; }
+.pn-shaft__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.pn-shaft__name { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.pn-shaft__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.pn-shaft__rename { display: flex; align-items: flex-start; gap: var(--space-2); flex-wrap: wrap; }
+.pn-shaft__rename > .ui-field { flex: 1 1 200px; }
+.pn-shaft > .ui-badge { align-self: flex-start; }

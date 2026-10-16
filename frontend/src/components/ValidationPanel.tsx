@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { Point, Polygon } from '../types';
+import { Shaft } from '../api';
 import { Badge, Button, EmptyState, IconCheckCircle, IconError, IconEye, IconWarning, NODE_TYPE_LABEL, NodeTypeKey } from '../ui';
 import { FloatPanel } from './panelParts';
 import './panels.css';
@@ -26,6 +27,8 @@ function runValidation(
   points: Point[],
   connections: { from_id: string; to_id: string }[],
   polygons: Polygon[],
+  shafts: Shaft[] | null = null,
+  planId: number | null = null,
 ): Issue[] {
   const issues: Issue[] = [];
 
@@ -132,6 +135,41 @@ function runValidation(
     });
   });
 
+  // 6. stairs/elevator without a shaft; shaft with a single node (only when shafts are loaded)
+  if (shafts) {
+    points.forEach(pt => {
+      if ((pt.node_type !== 'stairs' && pt.node_type !== 'elevator') || pt.shaft_id != null) return;
+      const label = NODE_TYPE_LABEL[pt.node_type as NodeTypeKey];
+      issues.push({
+        id: `no-shaft-${pt.id}`,
+        severity: 'warn',
+        message: `${label} «${pt.name || 'без названия'}» без шахты`,
+        hint: 'Без шахты маршрут не сможет перейти по ней на другой этаж. Откройте точку и выберите или создайте шахту.',
+        target: { x: pt.x, y: pt.y },
+      });
+    });
+
+    const localByShaft = new Map<number, Point[]>();
+    points.forEach(pt => {
+      if (pt.shaft_id == null) return;
+      localByShaft.set(pt.shaft_id, [...(localByShaft.get(pt.shaft_id) ?? []), pt]);
+    });
+    localByShaft.forEach((pts, shaftId) => {
+      const shaft = shafts.find(sh => sh.id === shaftId);
+      if (!shaft) return;
+      // Узлы шахты на других планах берём с сервера; на этом плане — из редактора.
+      const elsewhere = shaft.nodes.filter(n => n.plan_id !== planId).length;
+      if (pts.length + elsewhere > 1) return;
+      issues.push({
+        id: `shaft-single-${shaftId}`,
+        severity: 'warn',
+        message: `У шахты «${shaft.name}» только одна точка — нет пары на другом этаже`,
+        hint: 'Отметьте эту шахту у лестницы или лифта на соседнем этаже, иначе по ней нельзя перейти между этажами.',
+        target: { x: pts[0].x, y: pts[0].y },
+      });
+    });
+  }
+
   return issues;
 }
 
@@ -166,11 +204,11 @@ function IssueGroup({ severity, issues, onFocus }: { severity: Severity; issues:
 }
 
 export const ValidationPanel: React.FC<Props> = ({ onClose, onFocus }) => {
-  const { points, connections, polygons } = useEditorStore();
+  const { points, connections, polygons, shafts, planId } = useEditorStore();
 
   const issues = useMemo(
-    () => runValidation(points, connections, polygons),
-    [points, connections, polygons],
+    () => runValidation(points, connections, polygons, shafts, planId),
+    [points, connections, polygons, shafts, planId],
   );
 
   const errorIssues = issues.filter(i => i.severity === 'error');
@@ -202,6 +240,8 @@ export function countValidationIssues(
   points: Point[],
   connections: { from_id: string; to_id: string }[],
   polygons: Polygon[],
+  shafts?: Shaft[] | null,
 ): number {
-  return runValidation(points, connections, polygons).length;
+  const { shafts: loaded, planId } = useEditorStore.getState();
+  return runValidation(points, connections, polygons, shafts ?? loaded, planId).length;
 }

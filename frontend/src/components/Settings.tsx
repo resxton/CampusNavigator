@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { EditorSettings } from '../types';
-import { Button, NumberField, Section, Toggle } from '../ui';
+import { Alert, Button, NumberField, Section, Toggle } from '../ui';
+import { getFloors, patchFloorLevel } from '../api';
 import { NodeTypeIcon } from '../ui/icons';
 import { themedSetting, polygonFillOpacity } from '../constants';
 import { ColorField } from './panelParts';
@@ -22,6 +23,63 @@ const DEFAULTS: EditorSettings = {
   polygonOpacity: 0.7,
 };
 
+export const LEVEL_HINT = '1, 2, 2.1 — антресоль между 2 и 3, −1 — подвал. Пусто — уровень определяется из названия этажа.';
+
+/** Уровень этажа: хранится на сервере (PATCH /admin/floors/{id}), не относится к плану и не попадает в историю. */
+function FloorLevelSection() {
+  const { structureId, floorId, floorName } = useEditorStore();
+  const [saved, setSaved] = useState<number | null | undefined>(undefined); // undefined — ещё не загружен
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (structureId == null || floorId == null) return;
+    let alive = true;
+    getFloors(structureId)
+      .then(list => {
+        if (!alive) return;
+        const lvl = list.find(f => f.id === floorId)?.level ?? null;
+        setSaved(lvl);
+        setValue(lvl == null ? '' : String(lvl));
+      })
+      .catch(() => { /* уровень недоступен — раздел просто не показываем */ });
+    return () => { alive = false; };
+  }, [structureId, floorId]);
+
+  if (saved === undefined || floorId == null) return null;
+
+  const trimmed = value.trim().replace(',', '.');
+  const parsed = trimmed === '' ? null : Number(trimmed);
+  const invalid = parsed !== null && !Number.isFinite(parsed);
+  const dirty = !invalid && parsed !== saved;
+
+  const save = async () => {
+    if (invalid || busy) return;
+    setBusy(true); setMsg(null);
+    try {
+      const out = await patchFloorLevel(floorId, parsed);
+      setSaved(out.level ?? null);
+      setValue(out.level == null ? '' : String(out.level));
+      setMsg({ tone: 'success', text: 'Уровень этажа сохранён.' });
+    } catch (e) {
+      setMsg({ tone: 'danger', text: `Не удалось сохранить уровень: ${(e as Error).message}` });
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Section title={`Этаж${floorName ? ` «${floorName}»` : ''}`}>
+      <NumberField label="Уровень этажа" step={0.1} value={value} placeholder="из названия"
+        error={invalid ? 'Введите число, например 2 или 2.1' : undefined}
+        hint={LEVEL_HINT}
+        onChange={(e) => { setValue(e.target.value); setMsg(null); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} />
+      <Button variant="primary" fullWidth onClick={save} loading={busy} disabled={!dirty}>Сохранить уровень</Button>
+      {msg && <Alert tone={msg.tone} onClose={() => setMsg(null)}>{msg.text}</Alert>}
+    </Section>
+  );
+}
+
 export const Settings: React.FC = () => {
   const { settings, updateSettings } = useEditorStore();
 
@@ -39,6 +97,8 @@ export const Settings: React.FC = () => {
 
   return (
     <div className="pn-inspector">
+      <FloorLevelSection />
+
       <Section title="Как выглядит план">
         <svg className="pn-preview" viewBox="0 0 240 90" role="img" aria-label="Пример: так будут выглядеть помещение, точки и линия">
           <polygon points="20,12 120,12 120,78 20,78" strokeLinejoin="round" strokeWidth={1.5}

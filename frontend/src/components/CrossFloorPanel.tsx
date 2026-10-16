@@ -4,12 +4,16 @@ import {
   createCrossFloorEdge,
   deleteCrossFloorEdge,
   getPlansWithTransitions,
+  renameShaft,
+  deleteShaft,
   CrossFloorEdge,
   PlanWithTransitions,
+  Shaft,
 } from '../api';
+import { useEditorStore } from '../store/editorStore';
 import {
-  Alert, Badge, Button, Dialog, EmptyState, IconLayers, IconPlus, IconTrash, IconChevronRight, IconLink,
-  NODE_TYPE_LABEL, NodeTypeIcon, NodeTypeKey, NumberField, Select, Skeleton,
+  Alert, Badge, Button, Chip, Dialog, EmptyState, IconEdit, IconLayers, IconPlus, IconTrash, IconChevronRight, IconLink,
+  IconWarning, NODE_TYPE_LABEL, NodeTypeIcon, NodeTypeKey, NumberField, Select, Skeleton, TextField,
 } from '../ui';
 import { nodeTitle } from './panelParts';
 import './panels.css';
@@ -48,6 +52,131 @@ function edgeNodes(e: CrossFloorEdge): [NodeLike, NodeLike] {
     { id: e.from_node.node_id, name: e.from_node.node_name, node_type: e.from_node.node_type },
     { id: e.to_node.node_id, name: e.to_node.node_name, node_type: e.to_node.node_type },
   ];
+}
+
+/** Этажи шахты с числом узлов на каждом, по возрастанию уровня. */
+function shaftFloorSummary(sh: Shaft): { floor: string; count: number }[] {
+  const byFloor = new Map<number, { floor: string; level: number; count: number }>();
+  sh.nodes.forEach((n, i) => {
+    const cur = byFloor.get(n.floor_id) ?? { floor: n.floor_name, level: n.level ?? i, count: 0 };
+    cur.count += 1;
+    byFloor.set(n.floor_id, cur);
+  });
+  return [...byFloor.values()].sort((a, b) => a.level - b.level);
+}
+
+const SHAFT_KIND_LABEL: Record<string, string> = { stairs: 'Лестница', elevator: 'Лифт' };
+
+function ShaftsSection() {
+  const { structureId, shafts, initShaftContext, refreshShafts, setShafts, detachShaftLocally } = useEditorStore();
+  const [renaming, setRenaming] = useState<Shaft | null>(null);
+  const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | undefined>();
+  const [deleting, setDeleting] = useState<Shaft | null>(null);
+
+  useEffect(() => { void initShaftContext(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startRename = (sh: Shaft) => { setRenaming(sh); setNewName(sh.name); setErr(undefined); };
+
+  const submitRename = async () => {
+    if (!renaming) return;
+    const n = newName.trim();
+    if (!n) { setErr('Название не может быть пустым'); return; }
+    setBusy(true); setErr(undefined);
+    try {
+      const updated = await renameShaft(renaming.id, n);
+      setShafts((shafts ?? []).map(sh => sh.id === updated.id ? updated : sh));
+      setRenaming(null);
+    } catch (e) {
+      setErr((e as Error).message.includes('409')
+        ? `Шахта «${n}» уже есть. Дайте другое название.` : `Не удалось переименовать: ${(e as Error).message}`);
+    } finally { setBusy(false); }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await deleteShaft(deleting.id);
+      detachShaftLocally(deleting.id);
+      setDeleting(null);
+      setErr(undefined);
+    } catch (e) {
+      setDeleting(null);
+      setErr(`Не удалось удалить шахту: ${(e as Error).message}`);
+      void refreshShafts();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="pn-stack pn-stack--tight" aria-labelledby="pn-cf-shafts">
+      <h3 id="pn-cf-shafts" className="pn-label">Шахты лестниц и лифтов{shafts ? ` (${shafts.length})` : ''}</h3>
+      <p className="pn-muted">
+        Точки одной шахты на разных этажах считаются одной лестницей или лифтом, и маршрут идёт между ними. Шахту назначают в свойствах точки на плане этажа.
+      </p>
+      {err && !renaming && <Alert tone="danger" onClose={() => setErr(undefined)}>{err}</Alert>}
+      {structureId == null && shafts == null ? (
+        <p className="pn-muted">Шахты недоступны: не удалось определить здание этого плана.</p>
+      ) : shafts == null ? (
+        <Skeleton height={56} radius={8} />
+      ) : shafts.length === 0 ? (
+        <EmptyState icon={<IconLayers size={40} />} title="Шахт пока нет" description="Откройте свойства лестницы или лифта и выберите «Создать новую шахту…»." />
+      ) : (
+        <ul className="pn-shafts">
+          {shafts.map(sh => {
+            const floors = shaftFloorSummary(sh);
+            return (
+              <li key={sh.id} className="pn-shaft">
+                <div className="pn-shaft__head">
+                  <span className="pn-shaft__name">
+                    <NodeTypeIcon type={sh.kind as NodeTypeKey} size={20} color="currentColor" />
+                    {sh.name}
+                    <Badge>{SHAFT_KIND_LABEL[sh.kind] ?? sh.kind}</Badge>
+                  </span>
+                  <span className="pn-shaft__actions">
+                    <Button variant="subtle" iconLeft={<IconEdit size={18} />} onClick={() => startRename(sh)}>Переименовать</Button>
+                    <Button variant="danger" iconLeft={<IconTrash size={18} />} onClick={() => setDeleting(sh)}>Удалить</Button>
+                  </span>
+                </div>
+                {renaming?.id === sh.id && (
+                  <div className="pn-shaft__rename">
+                    <TextField label="Новое название шахты" value={newName} error={err} data-autofocus
+                      onChange={e => setNewName(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') void submitRename(); if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
+                    <Button variant="primary" onClick={submitRename} loading={busy}>Сохранить</Button>
+                    <Button variant="ghost" onClick={() => setRenaming(null)} disabled={busy}>Отмена</Button>
+                  </div>
+                )}
+                {deleting?.id === sh.id && (
+                  <Alert tone="warning" title="Удалить шахту?"
+                    actions={
+                      <>
+                        <Button variant="danger" solid iconLeft={<IconTrash size={18} />} onClick={confirmDelete} loading={busy}>Да, удалить шахту</Button>
+                        <Button variant="ghost" data-autofocus onClick={() => setDeleting(null)} disabled={busy}>Не удалять</Button>
+                      </>
+                    }>
+                    Точки шахты «{sh.name}» на планах останутся, но перестанут быть связаны между этажами. Привязать их заново можно в свойствах точки.
+                  </Alert>
+                )}
+                {floors.length === 0 ? (
+                  <p className="pn-muted">К шахте не привязано ни одной точки.</p>
+                ) : (
+                  <div className="pn-chips">
+                    {floors.map(f => <Chip key={f.floor}>{f.count > 1 ? `${f.floor} · ${f.count} точки` : f.floor}</Chip>)}
+                  </div>
+                )}
+                {sh.nodes.length === 1 && (
+                  <Badge tone="warning" icon={<IconWarning size={16} />}>Нет пары на другом этаже</Badge>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+    </section>
+  );
 }
 
 export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -163,7 +292,9 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </Alert>
       )}
 
-      <section className="pn-stack pn-stack--tight" aria-labelledby="pn-cf-new">
+      <ShaftsSection />
+
+      <section className="pn-block pn-stack pn-stack--tight" aria-labelledby="pn-cf-new">
         <h3 id="pn-cf-new" className="pn-label">Новая связь</h3>
         <p className="pn-muted">Соедините лестницу, лифт или переход на одном этаже с таким же на другом. Маршрут сможет переходить между этажами.</p>
         <div className="pn-grid-2">
@@ -241,7 +372,7 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
       <section className="pn-block" aria-labelledby="pn-cf-auto">
         <h3 id="pn-cf-auto" className="pn-label">Созданные автоматически{loading ? '' : ` (${virtualEdges.length})`}</h3>
-        <p className="pn-muted">Лестницы и лифты с одинаковым названием на разных этажах связываются сами. Удалить такую связь нельзя — переименуйте точку на плане.</p>
+        <p className="pn-muted">Точки одной шахты на разных этажах связываются сами. Чтобы убрать такую связь, отвяжите точку от шахты в её свойствах.</p>
         {!loading && virtualEdges.length === 0 && <p className="pn-muted">Автоматических связей нет.</p>}
         {virtualEdges.length > 0 && (
           <ul className="pn-edges">
@@ -254,7 +385,7 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
                     <IconChevronRight className="pn-edge__arrow" aria-hidden="true" />
                     <EdgeEnd floor={e.to_node.floor_name} node={b} />
                   </div>
-                  <div className="pn-edge__side"><Badge tone="accent" icon={<IconLink size={16} />}>По названию</Badge><Badge>≈ {e.cost} м</Badge></div>
+                  <div className="pn-edge__side"><Badge tone="accent" icon={<IconLink size={16} />}>По шахте</Badge><Badge>≈ {e.cost} м</Badge></div>
                 </li>
               );
             })}

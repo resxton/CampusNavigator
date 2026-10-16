@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getPlansTree, createCampus, createBuilding, createStructure, createFloor } from '../api';
 import {
   Alert, Badge, Button, EmptyState, IconBack, IconChevronRight, IconLayers, IconPlus, IconRoute,
-  List, ListRow, Skeleton, TextField,
+  List, ListRow, NumberField, Skeleton, TextField,
 } from '../ui';
 import { describeCreateError, describeLoadError } from './entryErrors';
 import './entry.css';
@@ -25,19 +25,23 @@ function AddRow({
   placeholder,
   existing,
   onAdd,
+  withLevel,
 }: {
   title: string;
   label: string;
   placeholder: string;
   existing: string[];
-  onAdd: (name: string) => Promise<void>;
+  onAdd: (name: string, level?: number | null) => Promise<void>;
+  /** Показать необязательное поле «Уровень» (для этажей). */
+  withLevel?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
+  const [level, setLevel] = useState('');
   const [busy, setBusy] = useState(false);
   const [err,  setErr]  = useState('');
 
-  const close = () => { setOpen(false); setName(''); setErr(''); };
+  const close = () => { setOpen(false); setName(''); setLevel(''); setErr(''); };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,9 +52,15 @@ function AddRow({
       setErr('Такое название уже есть в списке. Укажите другое.');
       return;
     }
+    const levelText = level.trim().replace(',', '.');
+    const levelNum = levelText === '' ? null : Number(levelText);
+    if (withLevel && levelNum !== null && !Number.isFinite(levelNum)) {
+      setErr('Уровень — число, например 2 или 2.1. Или оставьте поле пустым.');
+      return;
+    }
     setBusy(true); setErr('');
     try {
-      await onAdd(trimmed);
+      await onAdd(trimmed, withLevel ? levelNum : undefined);
       close();
     } catch (e2) {
       setErr(describeCreateError(e2));
@@ -77,6 +87,16 @@ function AddRow({
         error={err || undefined}
         onChange={e => { setName(e.target.value); if (err) setErr(''); }}
       />
+      {withLevel && (
+        <NumberField
+          label="Уровень (необязательно)"
+          step={0.1}
+          placeholder="из названия"
+          value={level}
+          hint="1, 2, 2.1 — антресоль между 2 и 3, −1 — подвал. Пусто — уровень определяется из названия."
+          onChange={e => { setLevel(e.target.value); if (err) setErr(''); }}
+        />
+      )}
       <div className="entry-add__actions">
         <Button type="submit" variant="primary" loading={busy}>Создать</Button>
         <Button variant="ghost" onClick={close} disabled={busy}>Отмена</Button>
@@ -392,9 +412,10 @@ export const LandingPage: React.FC = () => {
                     label="Название этажа"
                     placeholder="Например, 1 этаж"
                     existing={structure.floors.map(f => f.name)}
-                    onAdd={async name => {
+                    withLevel
+                    onAdd={async (name, level) => {
                       const nextOrder = Math.max(0, ...((structure.floors.map(f => f.sort_order)))) + 1;
-                      const created = await createFloor(structure.id, name, nextOrder);
+                      const created = await createFloor(structure.id, name, nextOrder, level);
                       await loadTree(created.id);
                     }}
                   />

@@ -3,7 +3,7 @@ import { useEditorStore } from '../store/editorStore';
 import { loadPlanGraph, savePlanGraph } from '../api';
 import {
   Badge, Button, Dialog, IconBack, IconButton, IconDownload, IconError, IconHelp, IconInfo,
-  IconLayers, IconLink, IconRedo, IconRoute, IconSave, IconTrash, IconUndo, IconCheck,
+  IconLayers, IconLink, IconRedo, IconRoute, IconRuler, IconSave, IconTrash, IconUndo, IconCheck,
   Spinner, Tooltip, cx, useBreakpoint,
 } from '../ui';
 import { PopoverMenu, MenuItem, MenuSeparator } from './PopoverMenu';
@@ -77,12 +77,13 @@ interface ControlsProps {
   showRoutePreview: boolean;
   onToggleRoutePreview: () => void;
   onOpenCrossFloor: () => void;
+  onOpenOutdoor: () => void;
   onShowHints: () => void;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
   planId, breadcrumbs, issuesCount, showValidation, onToggleValidation,
-  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onShowHints,
+  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onOpenOutdoor, onShowHints,
 }) => {
   const {
     undo, redo, clear, autoConnectRoomsToCorridor, exportForServer, loadFromServer, historyIndex, history,
@@ -184,6 +185,7 @@ export const Controls: React.FC<ControlsProps> = ({
   );
   const routeBtn = action('Маршрут', 'Построить маршрут между двумя точками и посмотреть его на плане', <IconRoute />, onToggleRoutePreview, { pressed: showRoutePreview });
   const crossBtn = action('Связи между этажами', 'Лестницы и лифты, соединяющие этажи', <IconLayers />, onOpenCrossFloor);
+  const outdoorBtn = action('Уличные переходы', 'Расстояния между выходами для маршрутов по улице', <IconRuler />, onOpenOutdoor);
 
   return (
     <header className="ed-head">
@@ -215,6 +217,7 @@ export const Controls: React.FC<ControlsProps> = ({
           {validationBtn}
           {wide && routeBtn}
           {wide && crossBtn}
+          {bp === 'desktop' && outdoorBtn}
           <PopoverMenu label="Ещё" menuLabel="Ещё" icon={<IconMore />} iconOnly variant="ghost" align="end">
             {!wide && (
               <>
@@ -225,6 +228,7 @@ export const Controls: React.FC<ControlsProps> = ({
                 <MenuSeparator />
               </>
             )}
+            {bp !== 'desktop' && <MenuItem icon={<IconRuler size={20} />} onSelect={onOpenOutdoor}>Уличные переходы</MenuItem>}
             <MenuItem icon={<IconLink size={20} />} onSelect={autoConnectRoomsToCorridor}>Соединить комнаты с коридором</MenuItem>
             <MenuItem icon={<IconInfo size={20} />} onSelect={() => setShowInfo(true)}>Сведения о плане</MenuItem>
             <MenuItem icon={<IconHelp size={20} />} onSelect={onShowHints}>Показать подсказки по управлению</MenuItem>

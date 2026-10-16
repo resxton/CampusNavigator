@@ -12,6 +12,7 @@ import { PolygonBindDialog } from './components/PolygonBindDialog';
 import { PolygonEditDialog } from './components/PolygonEditDialog';
 import { LandingPage } from './components/LandingPage';
 import { CrossFloorPanel } from './components/CrossFloorPanel';
+import { OutdoorLinksPanel } from './components/OutdoorLinksPanel';
 import { RoutePreviewPanel } from './components/RoutePreviewPanel';
 import { NodeEditPanel } from './components/NodeEditPanel';
 import { ValidationPanel, countValidationIssues } from './components/ValidationPanel';
@@ -44,6 +45,7 @@ function App() {
   const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([]);
   const [tree, setTree]               = useState<TreeCampus[]>([]);
   const [showCrossFloor, setShowCrossFloor] = useState(false);
+  const [showOutdoor, setShowOutdoor] = useState(false);
   const [showRoutePreview, setShowRoutePreview] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   const [routeOverlay, setRouteOverlay] = useState<any>(null);
@@ -196,6 +198,7 @@ function App() {
         showRoutePreview={showRoutePreview}
         onToggleRoutePreview={() => setShowRoutePreview(v => !v)}
         onOpenCrossFloor={() => setShowCrossFloor(true)}
+        onOpenOutdoor={() => setShowOutdoor(true)}
         onShowHints={revealHint}
       />
 
@@ -208,6 +211,7 @@ function App() {
         <PolygonBindDialog />
         <PolygonEditDialog />
         {showCrossFloor && <CrossFloorPanel onClose={() => setShowCrossFloor(false)} />}
+        {showOutdoor && <OutdoorLinksPanel onClose={() => setShowOutdoor(false)} />}
         {showRoutePreview && planId && (
           <RoutePreviewPanel
             currentPlanId={planId}
