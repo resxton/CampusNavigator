@@ -158,3 +158,15 @@
 .pn-shaft__rename { display: flex; align-items: flex-start; gap: var(--space-2); flex-wrap: wrap; }
 .pn-shaft__rename > .ui-field { flex: 1 1 200px; }
 .pn-shaft > .ui-badge { align-self: flex-start; }
+
+/* ---------- Проверка плана: секции (редактор / сервер) ---------- */
+.pn-server { display: flex; flex-direction: column; gap: var(--space-3); }
+.pn-server + .pn-server { padding-top: var(--space-4); border-top: 1px solid var(--color-border-strong); }
+.pn-server__title { margin: 0; font-size: var(--text-title-s); font-weight: var(--fw-semibold); }
+.pn-server__sum { margin: 0; font-weight: var(--fw-medium); }
+.pn-server__skeleton { display: flex; flex-direction: column; gap: var(--space-4); }
+.pn-server__skeleton-row { display: flex; flex-direction: column; gap: var(--space-2); }
+.pn-issue--info .pn-issue__icon { color: var(--color-accent); }
+.pn-issue__hint b { font-weight: var(--fw-semibold); color: var(--color-text-primary); }
+.pn-ok { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; font-weight: var(--fw-medium); }
+.pn-ok > svg { flex: none; color: var(--color-success); margin-top: 1px; }

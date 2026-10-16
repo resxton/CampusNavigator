@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { Point, Polygon } from '../types';
 import { Shaft } from '../api';
-import { Badge, Button, EmptyState, IconCheckCircle, IconError, IconEye, IconWarning, NODE_TYPE_LABEL, NodeTypeKey } from '../ui';
+import { Alert, Badge, Button, IconCheckCircle, IconError, IconEye, IconInfo, IconWarning, NODE_TYPE_LABEL, NodeTypeKey, Skeleton } from '../ui';
+import { getPlanValidation, ServerIssue, ServerReport, ServerSeverity, severityWord, summaryText } from './apiValidation';
 import { FloatPanel } from './panelParts';
 import './panels.css';
 
@@ -203,6 +204,104 @@ function IssueGroup({ severity, issues, onFocus }: { severity: Severity; issues:
   );
 }
 
+const SERVER_GROUPS: { severity: ServerSeverity; title: string }[] = [
+  { severity: 'error', title: 'Ошибки — нужно исправить' },
+  { severity: 'warning', title: 'Предупреждения — стоит проверить' },
+  { severity: 'info', title: 'Замечания — для сведения' },
+];
+
+function severityIcon(s: ServerSeverity) {
+  return s === 'error' ? <IconError size={20} /> : s === 'warning' ? <IconWarning size={20} /> : <IconInfo size={20} />;
+}
+
+/** Точка фокуса серверной проблемы: свои x/y, иначе первый узел из `node_ids`, найденный среди точек плана. */
+function serverTarget(issue: ServerIssue, points: Point[]): { x: number; y: number } | undefined {
+  if (issue.x != null && issue.y != null) return { x: issue.x, y: issue.y };
+  for (const nid of issue.node_ids) {
+    const pt = points.find(p => p.id === String(nid));
+    if (pt) return { x: pt.x, y: pt.y };
+  }
+  return undefined;
+}
+
+type ServerState =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; report: ServerReport };
+
+function ServerSection({ planId, points, onFocus }: { planId: number | null; points: Point[]; onFocus?: Props['onFocus'] }) {
+  const dbObjects = useEditorStore(s => s.dbObjects);   // новая ссылка после каждой загрузки/сохранения графа
+  const [state, setState] = useState<ServerState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (planId == null) return;
+    let alive = true;
+    setState(prev => (prev.kind === 'ready' ? prev : { kind: 'loading' }));
+    getPlanValidation(planId).then(
+      report => { if (alive) setState({ kind: 'ready', report }); },
+      (err: Error) => { if (alive) setState({ kind: 'error', message: err.message }); },
+    );
+    return () => { alive = false; };
+  }, [planId, dbObjects, attempt]);
+
+  const retry = useCallback(() => { setState({ kind: 'loading' }); setAttempt(a => a + 1); }, []);
+
+  return (
+    <section className="pn-server" aria-labelledby="pn-server-title" aria-busy={state.kind === 'loading'}>
+      <h3 id="pn-server-title" className="pn-server__title">Проверка на сервере</h3>
+      {state.kind === 'loading' && (
+        <div className="pn-server__skeleton" role="status" aria-label="Загружаем проверку на сервере">
+          <Skeleton width="70%" height={18} />
+          {[0, 1, 2].map(i => (
+            <div key={i} className="pn-server__skeleton-row"><Skeleton width="90%" height={16} /><Skeleton width="60%" height={14} /></div>
+          ))}
+        </div>
+      )}
+      {state.kind === 'error' && (
+        <Alert tone="danger" title="Не удалось получить проверку с сервера" actions={<Button variant="secondary" onClick={retry}>Повторить</Button>}>
+          {state.message}. Проверки на этой странице работают, редактор можно использовать как обычно.
+        </Alert>
+      )}
+      {state.kind === 'ready' && (
+        state.report.issues.length === 0 ? (
+          <p className="pn-ok" role="status"><IconCheckCircle size={22} />Серверных проблем не найдено</p>
+        ) : (
+          <>
+            <p className="pn-server__sum" aria-live="polite">{summaryText(state.report.summary)}</p>
+            {SERVER_GROUPS.map(g => {
+              const list = state.report.issues.filter(i => i.severity === g.severity);
+              if (list.length === 0) return null;
+              return (
+                <section key={g.severity} className="pn-group" aria-label={g.title}>
+                  <h4 className="pn-group-title">{g.title} ({list.length})</h4>
+                  <ul className="pn-issues">
+                    {list.map((issue, idx) => {
+                      const target = serverTarget(issue, points);
+                      return (
+                        <li key={`${issue.code}-${idx}`} className={`pn-issue pn-issue--${g.severity === 'warning' ? 'warn' : g.severity}`}>
+                          <span className="pn-issue__icon" aria-hidden="true">{severityIcon(g.severity)}</span>
+                          <div className="pn-issue__body">
+                            <span className="pn-issue__msg"><span className="pn-vh">{severityWord(g.severity)}: </span>{issue.message}</span>
+                            {issue.hint && <p className="pn-issue__hint"><b>Как исправить.</b> {issue.hint}</p>}
+                            {target && onFocus && (
+                              <Button variant="subtle" iconLeft={<IconEye size={18} />} onClick={() => onFocus(target)}>Показать на плане</Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </>
+        )
+      )}
+    </section>
+  );
+}
+
 export const ValidationPanel: React.FC<Props> = ({ onClose, onFocus }) => {
   const { points, connections, polygons, shafts, planId } = useEditorStore();
 
@@ -216,22 +315,22 @@ export const ValidationPanel: React.FC<Props> = ({ onClose, onFocus }) => {
 
   return (
     <FloatPanel title="Проверка плана" onClose={onClose}>
-      {issues.length === 0 ? (
-        <EmptyState
-          icon={<IconCheckCircle size={48} color="var(--color-success)" />}
-          title="Проблем не найдено"
-          description="План выглядит корректно: у помещений есть входы, а все точки соединены."
-        />
-      ) : (
-        <>
-          <div className="pn-row" aria-live="polite">
-            <Badge tone={errorIssues.length ? 'danger' : 'neutral'} icon={<IconError size={14} />}>Ошибок: {errorIssues.length}</Badge>
-            <Badge tone={warnIssues.length ? 'warning' : 'neutral'} icon={<IconWarning size={14} />}>Предупреждений: {warnIssues.length}</Badge>
-          </div>
-          <IssueGroup severity="error" issues={errorIssues} onFocus={onFocus} />
-          <IssueGroup severity="warn" issues={warnIssues} onFocus={onFocus} />
-        </>
-      )}
+      <section className="pn-server" aria-label="Проверка редактора">
+        <h3 className="pn-server__title">Проверка в редакторе</h3>
+        {issues.length === 0 ? (
+          <p className="pn-ok" role="status"><IconCheckCircle size={22} />Проблем не найдено: у помещений есть входы, а все точки соединены.</p>
+        ) : (
+          <>
+            <div className="pn-row" aria-live="polite">
+              <Badge tone={errorIssues.length ? 'danger' : 'neutral'} icon={<IconError size={14} />}>Ошибок: {errorIssues.length}</Badge>
+              <Badge tone={warnIssues.length ? 'warning' : 'neutral'} icon={<IconWarning size={14} />}>Предупреждений: {warnIssues.length}</Badge>
+            </div>
+            <IssueGroup severity="error" issues={errorIssues} onFocus={onFocus} />
+            <IssueGroup severity="warn" issues={warnIssues} onFocus={onFocus} />
+          </>
+        )}
+      </section>
+      <ServerSection planId={planId} points={points} onFocus={onFocus} />
     </FloatPanel>
   );
 };
