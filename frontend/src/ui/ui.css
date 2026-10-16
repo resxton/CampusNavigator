@@ -76,6 +76,11 @@
 .has-error .ui-input { border-color: var(--color-danger); background: var(--color-danger-soft); }
 .has-error .ui-input:focus { background: var(--color-surface); }
 .ui-input--unit { padding-right: var(--space-9); }
+/* Родные стрелки числового поля накладывались на подпись единицы («пикс/м»). Скрываем их у всех числовых полей;
+   изменение значения стрелками клавиатуры и колесом по-прежнему работает. */
+.ui-input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.ui-input[type="number"]::-webkit-outer-spin-button,
+.ui-input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .ui-input__unit { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); font-size: var(--text-caption); color: var(--color-text-secondary); pointer-events: none; }
 .ui-textarea { padding: var(--space-2) var(--space-3); resize: vertical; min-height: calc(var(--control-h) * 2); }
 .ui-select { appearance: none; padding-right: var(--space-8); text-overflow: ellipsis; }

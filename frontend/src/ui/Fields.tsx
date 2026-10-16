@@ -70,6 +70,7 @@ export const NumberField = forwardRef<HTMLInputElement, NumberFieldProps>(functi
     <FieldShell id={fid} label={label} hint={hint} error={error} required={required} className={wrapperClassName}>
       <div className="ui-input-wrap">
         <input ref={ref} id={fid} type="number" inputMode="decimal" className={cx('ui-input', unit && 'ui-input--unit', className)}
+          style={unit ? { paddingRight: `calc(${unit.length}ch + var(--space-6))`, ...rest.style } : rest.style}
           required={required} aria-invalid={error ? true : undefined} aria-describedby={describedBy(fid, hint, error)} {...rest} />
         {unit && <span className="ui-input__unit" aria-hidden="true">{unit}</span>}
       </div>
