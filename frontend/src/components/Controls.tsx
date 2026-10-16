@@ -1,143 +1,128 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { loadPlanGraph, savePlanGraph } from '../api';
+import {
+  Badge, Button, Dialog, IconBack, IconCheckCircle, IconDownload, IconError, IconHelp, IconInfo,
+  IconLayers, IconRedo, IconRoute, IconSave, IconTrash, IconUndo, IconWarning, IconCheck,
+  Kbd, Spinner, VisuallyHidden, cx, useBreakpoint,
+} from '../ui';
+import { PopoverMenu, MenuItem, MenuSeparator } from './PopoverMenu';
 
-// ── Reusable header button ────────────────────────────────────────────────────
+// ── Save status ───────────────────────────────────────────────────────────────
 
-function HBtn({
-  children, onClick, disabled = false, danger = false, title, iconOnly = false,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  title?: string;
-  iconOnly?: boolean;
-}) {
-  const [hovered, setHovered] = useState(false);
+type SaveKind = 'idle' | 'saving' | 'error';
+type OpKind = 'save' | 'load';
+
+interface SaveStatusProps {
+  kind: SaveKind;
+  dirty: boolean;
+  op: OpKind;
+  message: string;
+  onRetry: () => void;
+}
+
+function SaveStatus({ kind, dirty, op, message, onRetry }: SaveStatusProps) {
+  let tone: 'ok' | 'warn' | 'busy' | 'error' = 'ok';
+  let icon: React.ReactNode = <IconCheckCircle size={22} />;
+  let text = 'Все изменения сохранены';
+  if (kind === 'saving') {
+    tone = 'busy'; icon = <Spinner size={20} label="" />;
+    text = op === 'load' ? 'Загрузка…' : 'Сохранение…';
+  } else if (kind === 'error') {
+    tone = 'error'; icon = <IconError size={22} />;
+    text = op === 'load' ? 'Не удалось загрузить план' : 'Не удалось сохранить';
+  } else if (dirty) {
+    tone = 'warn'; icon = <IconWarning size={22} />;
+    text = 'Есть несохранённые изменения';
+  }
   return (
-    <button
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      title={title}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        height: 30,
-        padding: iconOnly ? '0 7px' : '0 10px',
-        border: `1px solid ${disabled ? '#E5E7EB' : danger ? '#FCA5A5' : '#D1D5DB'}`,
-        borderRadius: 5,
-        background: disabled ? '#F9FAFB'
-          : danger && hovered ? '#FEF2F2'
-          : hovered ? '#F3F4F6'
-          : '#FFFFFF',
-        color: disabled ? '#9CA3AF' : danger ? '#DC2626' : '#374151',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        fontSize: 13, fontWeight: 500,
-        display: 'inline-flex', alignItems: 'center', gap: 5,
-        whiteSpace: 'nowrap' as const,
-        transition: 'background 0.12s',
-        userSelect: 'none' as const,
-      }}
-    >
-      {children}
-    </button>
+    <div className={cx('ed-status', `ed-status--${tone}`)}>
+      <span role="status" aria-live="polite" className="ed-status__text" title={kind === 'error' ? message : undefined}>
+        {icon}
+        <span>{text}</span>
+      </span>
+      {kind === 'error' && <Button variant="secondary" onClick={onRetry}>Повторить</Button>}
+    </div>
   );
 }
 
-// ── SVG icons (16 × 16) ───────────────────────────────────────────────────────
+// ── Hotkey helpers ────────────────────────────────────────────────────────────
 
-const S = 16;
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
 
-function IcoBack() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M11 8H5M8 5l-3 3 3 3"
-        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function isTypingTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }
 
-function IcoUndo() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M3.5 7h7a3 3 0 0 1 0 6H7"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M6 4.5L3.5 7l2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+// ── Controls (header) ─────────────────────────────────────────────────────────
+
+interface ControlsProps {
+  planId: number;
+  /** Хлебные крошки (рендерятся в App, чтобы не менять их props). */
+  breadcrumbs: React.ReactNode;
+  issuesCount: number;
+  showValidation: boolean;
+  onToggleValidation: () => void;
+  showRoutePreview: boolean;
+  onToggleRoutePreview: () => void;
+  onOpenCrossFloor: () => void;
+  onShowHints: () => void;
 }
 
-function IcoRedo() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M12.5 7H5.5a3 3 0 0 0 0 6H9"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M10 4.5l2.5 2.5-2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IcoSave() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M8 3v7M5.5 7.5L8 10l2.5-2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IcoLoad() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M8 13V6M5.5 8.5L8 6l2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IcoTrash() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M4 5h8M6.5 5V3.5h3V5M5 5l.5 8h5l.5-8"
-        stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const divider = (
-  <div style={{ width: 1, height: 20, background: '#E5E7EB', flexShrink: 0 }} />
-);
-
-// ── Controls component ────────────────────────────────────────────────────────
-
-interface ControlsProps { planId: number; }
-
-export const Controls: React.FC<ControlsProps> = ({ planId }) => {
-  const { undo, redo, clear, exportForServer, loadFromServer, historyIndex, history } = useEditorStore();
+export const Controls: React.FC<ControlsProps> = ({
+  planId, breadcrumbs, issuesCount, showValidation, onToggleValidation,
+  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onShowHints,
+}) => {
+  const {
+    undo, redo, clear, exportForServer, loadFromServer, historyIndex, history,
+    points, connections, polygons, settings, realWidth, realHeight, resolution,
+  } = useEditorStore();
+  const bp = useBreakpoint();
+  const wide = bp === 'desktop' || bp === 'compact';
 
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
 
+  // «Сохранено» = содержимое совпадает со снимком, взятым при загрузке/сохранении.
+  const snapshot = () => JSON.stringify(useEditorStore.getState().exportForServer());
+  const [savedSig, setSavedSig] = useState<string>(snapshot);
+  const currentSig = useMemo(
+    () => JSON.stringify(exportForServer()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [points, connections, polygons, settings, realWidth, realHeight, resolution],
+  );
+  const dirty = currentSig !== savedSig;
+
+  const [kind, setKind] = useState<SaveKind>('idle');
+  const [op, setOp] = useState<OpKind>('save');
+  const [message, setMessage] = useState('');
+  const [showInfo, setShowInfo] = useState(false);
+
   const handleLoad = async () => {
+    if (dirty && !window.confirm('Несохранённые изменения будут потеряны. Загрузить план с сервера?')) return;
+    setOp('load'); setKind('saving');
     try {
       loadFromServer(await loadPlanGraph(planId));
+      setSavedSig(snapshot());
+      setKind('idle');
     } catch (err) {
-      alert(`Ошибка загрузки: ${(err as Error).message}`);
+      setMessage((err as Error).message);
+      setKind('error');
     }
   };
 
   const handleSave = async () => {
+    setOp('save'); setKind('saving');
     try {
       loadFromServer(await savePlanGraph(planId, exportForServer()));
+      setSavedSig(snapshot());
+      setKind('idle');
     } catch (err) {
-      alert(`Ошибка сохранения: ${(err as Error).message}`);
+      setMessage((err as Error).message);
+      setKind('error');
     }
   };
 
@@ -145,39 +130,135 @@ export const Controls: React.FC<ControlsProps> = ({ planId }) => {
     if (window.confirm('Очистить всё? Это действие нельзя отменить.')) clear();
   };
 
+  // Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z или Ctrl+Y — повторить (не в полях ввода).
+  const hotkeys = useRef({ undo, redo });
+  hotkeys.current = { undo, redo };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); hotkeys.current.undo(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); hotkeys.current.redo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const saving = kind === 'saving';
+
+  const undoBtn = (
+    <Button iconLeft={<IconUndo size={22} />} onClick={undo} disabled={!canUndo} title={`Отменить последнее действие (${MOD}+Z)`}>
+      Отменить
+      <span className="ed-kbd" aria-hidden="true"><Kbd>{MOD}</Kbd><Kbd>Z</Kbd></span>
+    </Button>
+  );
+  const redoBtn = (
+    <Button iconLeft={<IconRedo size={22} />} onClick={redo} disabled={!canRedo} title={`Вернуть отменённое действие (${MOD}+Shift+Z)`}>
+      Повторить
+      <span className="ed-kbd" aria-hidden="true"><Kbd>{MOD}</Kbd><Kbd>⇧</Kbd><Kbd>Z</Kbd></span>
+    </Button>
+  );
+  const validationBtn = (
+    <Button
+      className="ed-toggle-btn"
+      aria-pressed={showValidation}
+      iconLeft={<IconCheck size={22} />}
+      onClick={onToggleValidation}
+      title="Найти ошибки и пропуски на плане"
+    >
+      Проверка плана
+      {issuesCount > 0 && (
+        <Badge tone="danger">{issuesCount}<VisuallyHidden> проблем</VisuallyHidden></Badge>
+      )}
+    </Button>
+  );
+  const routeBtn = (
+    <Button
+      className="ed-toggle-btn"
+      aria-pressed={showRoutePreview}
+      iconLeft={<IconRoute size={22} />}
+      onClick={onToggleRoutePreview}
+      title="Построить маршрут между двумя точками и посмотреть его на плане"
+    >
+      Проверить маршрут
+    </Button>
+  );
+  const crossBtn = (
+    <Button iconLeft={<IconLayers size={22} />} onClick={onOpenCrossFloor} title="Лестницы и лифты, соединяющие этажи">
+      Связи между этажами
+    </Button>
+  );
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <HBtn onClick={() => { window.location.href = `?view=select&floor_id=${planId}`; }}
-        title="Выбрать другой этаж" iconOnly>
-        <IcoBack />
-      </HBtn>
+    <header className="ed-head">
+      <div className="ed-head__row">
+        <Button
+          variant="ghost"
+          className="ed-head__back"
+          iconLeft={<IconBack size={22} />}
+          onClick={() => { window.location.href = `?view=select&floor_id=${planId}`; }}
+          title="Вернуться к выбору этажа"
+        >
+          <span className="ed-long">Назад к выбору этажа</span>
+          <span className="ed-short">Назад</span>
+        </Button>
 
-      {divider}
+        <div className="ed-head__crumbs">{breadcrumbs}</div>
 
-      <HBtn onClick={undo} disabled={!canUndo} title="Отменить (Ctrl+Z)" iconOnly>
-        <IcoUndo />
-      </HBtn>
-      <HBtn onClick={redo} disabled={!canRedo} title="Повторить (Ctrl+Y)" iconOnly>
-        <IcoRedo />
-      </HBtn>
+        <SaveStatus kind={kind} dirty={dirty} op={op} message={message} onRetry={op === 'load' ? handleLoad : handleSave} />
 
-      {divider}
+        <Button
+          variant="primary"
+          iconLeft={<IconSave size={22} />}
+          loading={saving && op === 'save'}
+          disabled={saving}
+          onClick={handleSave}
+          title={`Сохранить план на сервере (план №${planId})`}
+        >
+          Сохранить
+        </Button>
+      </div>
 
-      <HBtn onClick={handleSave} title={`Сохранить план #${planId} на сервере`}>
-        <IcoSave />
-        Сохранить
-      </HBtn>
-      <HBtn onClick={handleLoad} title={`Загрузить план #${planId} с сервера`}>
-        <IcoLoad />
-        Загрузить
-      </HBtn>
+      <div className="ed-head__row ed-head__row--tools" role="toolbar" aria-label="Действия с планом">
+        {undoBtn}
+        {redoBtn}
+        <span className="ed-head__sep" aria-hidden="true" />
+        {validationBtn}
+        {wide && routeBtn}
+        {wide && crossBtn}
+        <span className="ed-head__grow" />
+        <PopoverMenu label="Ещё" menuLabel="Дополнительные действия" align="end">
+          {!wide && (
+            <>
+              <MenuItem icon={<IconRoute size={20} />} onSelect={onToggleRoutePreview}>
+                {showRoutePreview ? 'Закрыть проверку маршрута' : 'Проверить маршрут'}
+              </MenuItem>
+              <MenuItem icon={<IconLayers size={20} />} onSelect={onOpenCrossFloor}>Связи между этажами</MenuItem>
+              <MenuSeparator />
+            </>
+          )}
+          <MenuItem icon={<IconInfo size={20} />} onSelect={() => setShowInfo(true)}>Сведения о плане</MenuItem>
+          <MenuItem icon={<IconHelp size={20} />} onSelect={onShowHints}>Показать подсказки по управлению</MenuItem>
+          <MenuItem icon={<IconDownload size={20} />} onSelect={handleLoad}>Загрузить сохранённый план</MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<IconTrash size={20} />} danger onSelect={handleClear}>Очистить план</MenuItem>
+        </PopoverMenu>
+      </div>
 
-      {divider}
-
-      <HBtn onClick={handleClear} danger title="Очистить всё">
-        <IcoTrash />
-        Очистить
-      </HBtn>
-    </div>
+      <Dialog
+        open={showInfo}
+        onClose={() => setShowInfo(false)}
+        title="Сведения о плане"
+        size="sm"
+        footer={<Button variant="primary" onClick={() => setShowInfo(false)}>Понятно</Button>}
+      >
+        <dl className="ed-info">
+          <dt>Номер плана</dt><dd>{planId}</dd>
+          <dt>Размер в метрах</dt><dd>{realWidth} × {realHeight} м</dd>
+          <dt>Масштаб</dt><dd>{resolution} пикселей на метр</dd>
+          <dt>Размер холста</dt><dd>{(realWidth * resolution).toFixed(0)} × {(realHeight * resolution).toFixed(0)} пикселей</dd>
+        </dl>
+      </Dialog>
+    </header>
   );
 };

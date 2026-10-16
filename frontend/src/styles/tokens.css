@@ -64,12 +64,12 @@
 
   /* ---- Типы узлов на карте (≥3:1 на белом; различимы также формой иконки) ---- */
   --node-room: #1D63D8;
-  --node-corridor: #0369A1;
-  --node-stairs: #7E22CE;
+  --node-corridor: #64748B;
+  --node-stairs: #312E81;
   --node-elevator: #15803D;
   --node-exit: #C62828;
-  --node-toilet: #0E7490;
-  --node-passage: #B45309;
+  --node-toilet: #DB2777;
+  --node-passage: #D97706;
 
   /* ---- Оверлеи холста (CANVAS_COLORS в constants.ts) ---- */
   --canvas-measure: #15803D;

@@ -4,7 +4,23 @@ import { Point } from '../types';
 import { suggestNodeName } from '../utils';
 import { RouteOverlay } from './RoutePreviewPanel';
 import { NavNode } from './NavNode';
-import { CANVAS_COLORS, NODE_TYPE_COLOR, NODE_RING_OFFSET, LABEL_FONT_SIZE } from '../constants';
+import {
+  CANVAS_COLORS, NODE_TYPE_COLOR, NODE_RING_OFFSET, LABEL_FONT_SIZE, LABEL_HALO_WIDTH, CANVAS_MIN, themedSetting,
+} from '../constants';
+
+// Стили холста: hover-состояния и reduced-motion. Цвета — только токены.
+const CANVAS_CSS = `
+.cv-node-ring { fill: none; stroke: var(--canvas-select); stroke-width: 3; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-standard); }
+.cv-node:hover .cv-node-ring { opacity: 1; }
+.cv-node--danger .cv-node-ring { stroke: var(--canvas-delete); stroke-dasharray: 5 3; }
+.cv-poly { transition: stroke-width var(--duration-fast) var(--ease-standard), fill-opacity var(--duration-fast) var(--ease-standard); }
+.cv-poly--live:hover { stroke-width: 4px !important; fill-opacity: 0.35 !important; }
+.cv-edge-hit:hover + .cv-edge { stroke-width: 6px !important; }
+.cv-label { paint-order: stroke; stroke: var(--color-surface); stroke-width: ${LABEL_HALO_WIDTH}px; stroke-linejoin: round; font-family: var(--font-sans); }
+@media (prefers-reduced-motion: reduce) {
+  .cv-node-ring, .cv-poly { transition: none; }
+}
+`;
 
 interface SVGCanvasProps {
   routeOverlay?: RouteOverlay | null;
@@ -54,6 +70,19 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
     lastCorridorNodeId,
     setLastCorridorNodeId,
   } = store;
+
+  // Визуальные размеры с нижней границей (мировые координаты = экранные px при zoom 100%)
+  const nodeR     = Math.max(settings.pointRadius, CANVAS_MIN.NODE_RADIUS);
+  const vertexR   = Math.max(settings.polygonVertexRadius, CANVAS_MIN.VERTEX_RADIUS);
+  const lineW     = Math.max(settings.lineWidth, CANVAS_MIN.LINE_WIDTH);
+  const lineColor = themedSetting('lineColor', settings.lineColor);
+  const polyFill  = themedSetting('polygonFillColor', settings.polygonFillColor);
+  const polyStroke = themedSetting('polygonStrokeColor', settings.polygonStrokeColor);
+  const vertexColor = themedSetting('polygonVertexColor', settings.polygonVertexColor);
+  const nodeStroke = themedSetting('pointStrokeColor', settings.pointStrokeColor);
+  const nodeDefaultColor = themedSetting('pointColor', settings.pointColor);
+  // Токенная заливка полигона (акцент) полупрозрачнее серой старой: масштабируем ползунок прозрачности
+  const polyFillOpacity = polyFill === settings.polygonFillColor ? settings.polygonOpacity : settings.polygonOpacity * 0.25;
 
   const CLOSE_SNAP_RADIUS = 12;
   const DRAG_THRESHOLD = 4; // px — minimum movement to treat as drag, not click
@@ -226,7 +255,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
   const handleSVGMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (mode !== 'edit') return;
     const { x, y } = getSVGCoords(e);
-    const HIT = (settings.polygonVertexRadius + 8);
+    const HIT = vertexR + 10;
     // 1. Polygon vertices
     for (let pi = 0; pi < polygons.length; pi++) {
       const poly = polygons[pi];
@@ -242,7 +271,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
       }
     }
     // 2. Edge waypoints — Shift+click removes, plain click starts drag
-    const WP_HIT = 9;
+    const WP_HIT = CANVAS_MIN.WAYPOINT_HIT;
     for (const conn of connections) {
       const wps = conn.waypoints ?? [];
       for (let wi = 0; wi < wps.length; wi++) {
@@ -362,6 +391,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
     mode === 'create' || mode === 'polygon' || mode === 'measure' ? 'crosshair' :
     mode === 'edit' && draggingId !== null ? 'grabbing' :
     mode === 'bind' ? 'pointer' :
+    mode === 'delete' ? 'default' :
     'default';
 
   // ---- Distance helper ----
@@ -384,15 +414,16 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         width: svgWidth,
         height: svgHeight,
         flexShrink: 0,
-        border: '1px solid #D1D5DB',
-        background: '#fff',
+        border: '1px solid var(--color-border-strong)',
+        background: 'var(--color-surface)',
         cursor: svgCursor,
         display: 'block',
-        borderRadius: '4px',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+        borderRadius: 'var(--radius-sm)',
+        boxShadow: 'var(--shadow-1)',
       }}
       xmlns="http://www.w3.org/2000/svg"
     >
+      <style>{CANVAS_CSS}</style>
       {/* Background image */}
       {image && (
         <image
@@ -411,25 +442,27 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         const bindable     = mode === 'bind';
         const stroke = deletable ? CANVAS_COLORS.DELETE
           : bindSelected ? CANVAS_COLORS.BIND_ACTIVE
-          : settings.polygonStrokeColor;
+          : polyStroke;
         return (
           <g key={`poly-${idx}`}>
             <polygon
               points={poly.points.map(p => `${p.x},${p.y}`).join(' ')}
-              fill={settings.polygonFillColor}
-              stroke={stroke}
-              strokeWidth={bindSelected ? 3 : 2}
-              fillOpacity={settings.polygonOpacity}
-              style={{ cursor: deletable || editable || bindable ? 'pointer' : 'default' }}
+              className={deletable || editable || bindable ? 'cv-poly cv-poly--live' : 'cv-poly'}
+              strokeWidth={bindSelected ? 4.5 : CANVAS_MIN.POLYGON_STROKE}
+              strokeDasharray={deletable ? '8 5' : undefined}
+              strokeLinejoin="round"
+              fillOpacity={bindSelected ? Math.max(polyFillOpacity, 0.3) : polyFillOpacity}
+              style={{ fill: bindSelected ? CANVAS_COLORS.BIND_ACTIVE : polyFill, stroke, cursor: deletable || editable || bindable ? 'pointer' : 'default' }}
               onClick={(e) => handlePolygonClick(e, idx)}
             />
             {poly.name && (
               <text
                 x={poly.points.reduce((s, p) => s + p.x, 0) / poly.points.length}
                 y={poly.points.reduce((s, p) => s + p.y, 0) / poly.points.length}
-                fontSize={LABEL_FONT_SIZE.POLYGON} fontWeight="bold"
-                fill={settings.polygonStrokeColor}
-                textAnchor="middle" pointerEvents="none"
+                className="cv-label"
+                fontSize={LABEL_FONT_SIZE.POLYGON} fontWeight={700}
+                style={{ fill: CANVAS_COLORS.TEXT }}
+                textAnchor="middle" dominantBaseline="middle" pointerEvents="none"
               >
                 {poly.name}
               </text>
@@ -438,8 +471,8 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
               <circle
                 key={`vertex-${idx}-${pidx}`}
                 cx={pt.x} cy={pt.y}
-                r={settings.polygonVertexRadius + (editable ? 2 : 0)}
-                fill={settings.polygonVertexColor}
+                r={vertexR + (editable ? 2 : 0)}
+                style={{ fill: vertexColor, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }}
                 cursor={editable ? (draggingVertex?.polyIdx === idx && draggingVertex?.vtxIdx === pidx ? 'grabbing' : 'grab') : 'default'}
               />
             ))}
@@ -464,8 +497,9 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
               <polyline
                 points={polyStr}
                 fill="none"
-                stroke="transparent"
-                strokeWidth={Math.max(settings.lineWidth, 12)}
+                className="cv-edge-hit"
+                style={{ stroke: 'transparent' }}
+                strokeWidth={Math.max(lineW, CANVAS_MIN.EDGE_HIT)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 cursor={deletable ? 'pointer' : 'crosshair'}
@@ -474,9 +508,12 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
             )}
             <polyline
               points={polyStr}
+              className="cv-edge"
               fill="none"
-              stroke={deletable ? CANVAS_COLORS.DELETE : settings.lineColor}
-              strokeWidth={settings.lineWidth}
+              style={{ stroke: deletable ? CANVAS_COLORS.DELETE : lineColor }}
+              strokeWidth={lineW}
+              strokeDasharray={deletable ? '8 5' : undefined}
+              strokeLinecap="round"
               strokeLinejoin="round"
               pointerEvents="none"
             />
@@ -488,10 +525,9 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
               return (
                 <circle
                   key={`wp-${conn.from_id}-${conn.to_id}-${wi}`}
-                  cx={w.x} cy={w.y} r={5}
-                  fill="#fff"
-                  stroke={settings.lineColor}
-                  strokeWidth={1.5}
+                  cx={w.x} cy={w.y} r={isDragging ? CANVAS_MIN.WAYPOINT_R + 2 : CANVAS_MIN.WAYPOINT_R}
+                  style={{ fill: CANVAS_COLORS.SURFACE, stroke: lineColor }}
+                  strokeWidth={3}
                   cursor={isDragging ? 'grabbing' : 'grab'}
                 />
               );
@@ -508,11 +544,11 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
           <g key={`measure-${idx}`}>
             <line
               x1={seg.from.x} y1={seg.from.y} x2={seg.to.x} y2={seg.to.y}
-              stroke={CANVAS_COLORS.MEASURE} strokeWidth="2" strokeDasharray="6 3" pointerEvents="none"
+              style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth="3" strokeDasharray="8 4" pointerEvents="none"
             />
-            <circle cx={seg.from.x} cy={seg.from.y} r={4} fill={CANVAS_COLORS.MEASURE} pointerEvents="none" />
-            <circle cx={seg.to.x}   cy={seg.to.y}   r={4} fill={CANVAS_COLORS.MEASURE} pointerEvents="none" />
-            <text x={mx} y={my - 8} fontSize={LABEL_FONT_SIZE.MEASURE} fill={CANVAS_COLORS.MEASURE} textAnchor="middle" pointerEvents="none">
+            <circle cx={seg.from.x} cy={seg.from.y} r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
+            <circle cx={seg.to.x}   cy={seg.to.y}   r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
+            <text x={mx} y={my - 10} className="cv-label" fontSize={LABEL_FONT_SIZE.MEASURE} fontWeight={600} style={{ fill: CANVAS_COLORS.MEASURE }} textAnchor="middle" pointerEvents="none">
               {pxToMeters(seg.from, seg.to)} м
             </text>
           </g>
@@ -525,13 +561,14 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
           <line
             x1={measureStart.x} y1={measureStart.y}
             x2={previewPoint.x} y2={previewPoint.y}
-            stroke={CANVAS_COLORS.MEASURE} strokeWidth="2" strokeDasharray="6 3" pointerEvents="none"
+            style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth="3" strokeDasharray="8 4" pointerEvents="none"
           />
-          <circle cx={measureStart.x} cy={measureStart.y} r={4} fill={CANVAS_COLORS.MEASURE} pointerEvents="none" />
+          <circle cx={measureStart.x} cy={measureStart.y} r={6} style={{ fill: CANVAS_COLORS.MEASURE, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }} pointerEvents="none" />
           <text
             x={(measureStart.x + previewPoint.x) / 2}
-            y={(measureStart.y + previewPoint.y) / 2 - 8}
-            fontSize={LABEL_FONT_SIZE.MEASURE} fill={CANVAS_COLORS.MEASURE} textAnchor="middle" pointerEvents="none"
+            y={(measureStart.y + previewPoint.y) / 2 - 10}
+            className="cv-label" fontWeight={600}
+            fontSize={LABEL_FONT_SIZE.MEASURE} style={{ fill: CANVAS_COLORS.MEASURE }} textAnchor="middle" pointerEvents="none"
           >
             {pxToMeters(measureStart, previewPoint)} м
           </text>
@@ -554,10 +591,10 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
                 <line
                   key={`bind-${idx}-${nodeId}`}
                   x1={cx} y1={cy} x2={node.x} y2={node.y}
-                  stroke={isSelected ? CANVAS_COLORS.BIND_ACTIVE : CANVAS_COLORS.BIND_INACTIVE}
-                  strokeWidth={isSelected ? 2 : 1}
-                  strokeDasharray="5 3"
-                  opacity={isSelected ? 1 : 0.45}
+                  style={{ stroke: isSelected ? CANVAS_COLORS.BIND_ACTIVE : CANVAS_COLORS.BIND_INACTIVE }}
+                  strokeWidth={isSelected ? 3.5 : 2}
+                  strokeDasharray="6 4"
+                  opacity={isSelected ? 1 : 0.6}
                 />
               );
             })}
@@ -569,10 +606,14 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
       {points.map((point) => {
         const isSelected     = mode === 'connect' && selectedPoints.includes(point.id);
         const isDraggingThis = draggingId === point.id;
-        const fill           = isSelected ? CANVAS_COLORS.SELECT : (NODE_TYPE_COLOR[point.node_type] || settings.pointColor);
-        const stroke         = isSelected ? '#fff' : settings.pointStrokeColor;
-        const nodeCursor     = mode === 'edit' ? (isDraggingThis ? 'grabbing' : 'grab') : 'pointer';
-        const r              = settings.pointRadius;
+        const fill           = isSelected ? CANVAS_COLORS.SELECT : (NODE_TYPE_COLOR[point.node_type] || nodeDefaultColor);
+        const stroke         = isSelected ? CANVAS_COLORS.SURFACE : nodeStroke;
+        const bindNotAllowed = mode === 'bind' && (point.node_type === 'corridor' || point.node_type === 'passage');
+        const nodeCursor     = bindNotAllowed ? 'not-allowed'
+          : mode === 'edit' ? (isDraggingThis ? 'grabbing' : 'grab')
+          : mode === 'create' || mode === 'polygon' || mode === 'measure' ? 'crosshair'
+          : 'pointer';
+        const r              = nodeR;
 
         const isBound = mode === 'bind' && bindingPolygonIndex !== null &&
           (polygons[bindingPolygonIndex]?.nav_node_client_ids ?? []).includes(point.id);
@@ -584,28 +625,31 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
             {/* Selection ring (connect mode) */}
             {isSelected && (
               <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.SELECT}
-                fill="none" stroke={CANVAS_COLORS.SELECT} strokeWidth="2" pointerEvents="none" />
+                fill="none" style={{ stroke: CANVAS_COLORS.SELECT }} strokeWidth="3" pointerEvents="none" />
             )}
             {/* Bound entry-node ring (bind mode) */}
             {isBound && (
               <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.BOUND}
-                fill="none" stroke={CANVAS_COLORS.BIND_ACTIVE} strokeWidth="2.5" pointerEvents="none" />
+                fill="none" style={{ stroke: CANVAS_COLORS.BIND_ACTIVE }} strokeWidth="4" pointerEvents="none" />
             )}
             {/* Bindable-but-not-yet-bound hint ring */}
             {isBindableRoom && (
               <circle cx={point.x} cy={point.y} r={r + NODE_RING_OFFSET.HINT}
-                fill="none" stroke={CANVAS_COLORS.BIND_HINT} strokeWidth="1.5" strokeDasharray="3 2" pointerEvents="none" />
+                fill="none" style={{ stroke: CANVAS_COLORS.BIND_HINT }} strokeWidth="2.5" strokeDasharray="4 3" pointerEvents="none" />
             )}
             <NavNode
               point={point} r={r} fill={fill} stroke={stroke} cursor={nodeCursor}
+              interactive={mode !== 'create' && mode !== 'polygon' && mode !== 'measure'}
+              danger={mode === 'delete'}
               onClick={(e) => handlePointClick(e, point)}
               onMouseDown={(e) => handlePointMouseDown(e, point.id)}
             />
             {/* Label */}
             {settings.askNames && point.name && (
               <text
-                x={point.x + r + 4} y={point.y - 4}
-                fontSize={LABEL_FONT_SIZE.NODE} fill={fill} pointerEvents="none"
+                x={point.x + r + 6} y={point.y - 6}
+                className="cv-label" fontWeight={600}
+                fontSize={LABEL_FONT_SIZE.NODE} style={{ fill: CANVAS_COLORS.TEXT }} pointerEvents="none"
               >
                 {point.name}
               </text>
@@ -619,11 +663,12 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
         <g>
           <polygon
             points={polygonPoints.map(p => `${p.x},${p.y}`).join(' ')}
-            fill={settings.polygonFillColor}
-            stroke={settings.polygonStrokeColor}
-            strokeWidth="2"
-            fillOpacity={settings.polygonOpacity}
-            opacity="0.5"
+            style={{ fill: polyFill, stroke: polyStroke }}
+            strokeWidth="3"
+            strokeDasharray="8 4"
+            strokeLinejoin="round"
+            fillOpacity={polyFillOpacity}
+            opacity="0.7"
           />
           {polygonPoints.map((pt, idx) => {
             const isFirst    = idx === 0 && polygonPoints.length >= 3;
@@ -633,15 +678,15 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
                 {isFirst && (
                   <circle
                     cx={pt.x} cy={pt.y}
-                    r={settings.polygonVertexRadius + (snapActive ? 7 : 4)}
-                    fill="none" stroke={CANVAS_COLORS.MEASURE} strokeWidth="2"
+                    r={vertexR + (snapActive ? 8 : 5)}
+                    fill="none" style={{ stroke: CANVAS_COLORS.MEASURE }} strokeWidth={snapActive ? 4 : 2.5}
                     opacity={snapActive ? 1 : 0.5} pointerEvents="none"
                   />
                 )}
                 <circle
                   cx={pt.x} cy={pt.y}
-                  r={settings.polygonVertexRadius}
-                  fill={isFirst ? CANVAS_COLORS.MEASURE : settings.polygonVertexColor}
+                  r={vertexR}
+                  style={{ fill: isFirst ? CANVAS_COLORS.MEASURE : vertexColor, stroke: CANVAS_COLORS.SURFACE, strokeWidth: 2 }}
                   pointerEvents="none"
                 />
               </g>
@@ -654,8 +699,8 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
       {previewPoint && (mode === 'create' || mode === 'polygon') && !isNearFirst && (
         <circle
           cx={previewPoint.x} cy={previewPoint.y}
-          r={settings.pointRadius}
-          fill={settings.pointColor}
+          r={nodeR}
+          style={{ fill: nodeDefaultColor }}
           opacity="0.5" pointerEvents="none"
         />
       )}
@@ -664,7 +709,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
       {previewPoint && mode === 'measure' && !measureStart && (
         <circle
           cx={previewPoint.x} cy={previewPoint.y}
-          r={4} fill={CANVAS_COLORS.MEASURE} opacity="0.6" pointerEvents="none"
+          r={6} style={{ fill: CANVAS_COLORS.MEASURE }} opacity="0.6" pointerEvents="none"
         />
       )}
 
@@ -674,18 +719,18 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit }
           <polyline
             points={routeOverlay.polyline.map(p => `${p.x},${p.y}`).join(' ')}
             fill="none"
-            stroke={CANVAS_COLORS.ROUTE}
-            strokeWidth={3}
+            style={{ stroke: CANVAS_COLORS.ROUTE }}
+            strokeWidth={5}
             strokeLinecap="round"
             strokeLinejoin="round"
-            opacity={0.8}
+            opacity={0.9}
           />
           {routeOverlay.stepMarkers.map((marker, i) => (
             <g key={`step-${i}`}>
-              <circle cx={marker.x} cy={marker.y} r={5}
-                fill="#fff" stroke={CANVAS_COLORS.ROUTE} strokeWidth={2} />
-              <circle cx={marker.x} cy={marker.y} r={7}
-                fill="none" stroke={CANVAS_COLORS.ROUTE} strokeWidth={1} opacity={0.4} />
+              <circle cx={marker.x} cy={marker.y} r={8}
+                style={{ fill: CANVAS_COLORS.SURFACE, stroke: CANVAS_COLORS.ROUTE }} strokeWidth={3} />
+              <circle cx={marker.x} cy={marker.y} r={12}
+                fill="none" style={{ stroke: CANVAS_COLORS.ROUTE }} strokeWidth={1.5} opacity={0.5} />
             </g>
           ))}
         </g>

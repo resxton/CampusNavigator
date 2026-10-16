@@ -1,0 +1,120 @@
+/* Панели и диалоги редактора. Префикс классов: pn-. Только токены. */
+
+/* ---------- Общие ---------- */
+.pn-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.pn-stack--tight { gap: var(--space-3); }
+.pn-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.pn-lead { margin: 0; color: var(--color-text-secondary); }
+.pn-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.pn-row--between { justify-content: space-between; }
+.pn-muted { color: var(--color-text-secondary); font-size: var(--text-caption); }
+.pn-strong { font-weight: var(--fw-semibold); }
+.pn-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--hit-min); font-weight: var(--fw-medium); }
+.pn-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ---------- Инспектор (Settings / ImageUpload) ---------- */
+.pn-inspector { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
+
+.pn-color { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.pn-color__row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); }
+.pn-color__input {
+  flex: none; width: 56px; height: var(--control-h); padding: 3px;
+  background: var(--color-surface); border: 1.5px solid var(--color-border-control); border-radius: var(--radius-sm);
+}
+.pn-color__code { font-family: var(--font-mono); font-size: var(--text-caption); color: var(--color-text-secondary); }
+
+.pn-range { display: flex; flex-direction: column; gap: var(--space-1); }
+.pn-range__head { display: flex; justify-content: space-between; align-items: baseline; }
+.pn-range__input { width: 100%; min-height: var(--control-h); accent-color: var(--color-accent); }
+
+.pn-preview { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); background: var(--color-surface-sunken); border: 1px solid var(--color-border-strong); }
+
+.pn-photo { display: flex; flex-direction: column; gap: var(--space-3); }
+.pn-photo__thumb { display: block; width: 100%; max-height: 160px; object-fit: contain; background: var(--color-surface-sunken); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); }
+.pn-photo__empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center;
+  padding: var(--space-5) var(--space-4); border: 2px dashed var(--color-border-control); border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken); color: var(--color-text-secondary);
+}
+.pn-photo__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pn-photo__actions > * { flex: 1 1 auto; }
+.pn-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.pn-sum { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-surface-sunken); font-size: var(--text-caption); color: var(--color-text-secondary); }
+
+/* ---------- Плавающая панель (не блокирует холст) ---------- */
+.pn-float {
+  /* Привязана к области под шапкой (.ed-body), а не к окну: шапка не перекрывается. */
+  position: absolute; z-index: var(--z-drawer);
+  top: var(--pn-float-top, var(--space-4)); right: var(--pn-float-right, var(--space-4));
+  width: min(var(--w-drawer), calc(100% - 2 * var(--space-4)));
+  max-height: calc(100% - var(--pn-float-top, var(--space-4)) - var(--space-4));
+  display: flex; flex-direction: column;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-3);
+  outline: none; animation: pn-in var(--duration-base) var(--ease-standard);
+}
+.pn-float__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-bottom: 1px solid var(--color-border); }
+.pn-float__title { margin: 0; font-size: var(--text-title-s); }
+.pn-float__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+.pn-float__foot { display: flex; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border); }
+@keyframes pn-in { from { opacity: 0; transform: translateY(8px); } }
+/* Когда справа открыта «Панель плана», плавающая панель встаёт левее неё. */
+.ed-body:has(.ed-inspector) .pn-float { right: calc(340px + var(--space-4)); }
+
+@media (max-width: 767px) {
+  .pn-float, .ed-body:has(.ed-inspector) .pn-float {
+    position: fixed; top: auto; right: 0; left: 0; bottom: 0; width: auto;
+    max-height: 55vh; border-radius: var(--radius-md) var(--radius-md) 0 0; border-bottom: 0;
+  }
+  .pn-grid-2 { grid-template-columns: 1fr; }
+}
+
+/* ---------- Проверка плана ---------- */
+.pn-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.pn-group-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-body); font-weight: var(--fw-semibold); }
+.pn-issue { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); border: 1px solid; }
+.pn-issue--error { background: var(--color-danger-soft); border-color: var(--color-danger-soft-border); color: var(--color-danger-text); }
+.pn-issue--warn { background: var(--color-warning-soft); border-color: var(--color-warning-soft-border); color: var(--color-warning-text); }
+.pn-issue__head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.pn-issue__head svg { flex: none; margin-top: 1px; }
+.pn-issue__msg { font-weight: var(--fw-semibold); }
+.pn-issue__hint { margin: 0; color: var(--color-text-primary); font-size: var(--text-caption); }
+
+/* ---------- Маршрут ---------- */
+.pn-suggest { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); max-height: 240px; overflow-y: auto; }
+.pn-suggest__item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: var(--hit-min); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; }
+.pn-suggest__item:hover, .pn-suggest__item.is-active { background: var(--color-accent-soft); }
+.pn-suggest__name { font-weight: var(--fw-medium); }
+.pn-suggest__meta { font-size: var(--text-caption); color: var(--color-text-secondary); }
+.pn-suggest__note { padding: var(--space-3); color: var(--color-text-secondary); }
+
+.pn-summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-accent-soft); border: 1px solid var(--color-accent-soft-border); color: var(--color-accent-text); }
+.pn-summary__big { font-size: var(--text-title); font-weight: var(--fw-bold); line-height: var(--lh-tight); }
+.pn-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pn-floor-head { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); font-weight: var(--fw-semibold); }
+.pn-step { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.pn-step:last-child { border-bottom: 0; }
+.pn-step__num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); border: 1px solid var(--color-border-strong); font-size: var(--text-caption); font-weight: var(--fw-semibold); }
+.pn-step__icon { flex: none; margin-top: 4px; color: var(--color-accent-text); }
+.pn-step__text { flex: 1; min-width: 0; padding-top: 3px; }
+
+/* ---------- Межэтажные связи ---------- */
+.pn-card-box { padding: var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: var(--space-3); }
+.pn-card-box__title { margin: 0; font-size: var(--text-body); font-weight: var(--fw-semibold); }
+.pn-edges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.pn-edge { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); }
+.pn-edge--auto { background: var(--color-accent-soft); border-color: var(--color-accent-soft-border); }
+.pn-edge__ends { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-2); }
+.pn-edge__end { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.pn-edge__floor { font-weight: var(--fw-semibold); }
+.pn-edge__node { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-caption); }
+.pn-edge__arrow { color: var(--color-text-secondary); }
+.pn-edge__side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
+@media (max-width: 767px) {
+  .pn-edge { flex-direction: column; align-items: stretch; }
+  .pn-edge__ends { grid-template-columns: 1fr; }
+  .pn-edge__arrow { transform: rotate(90deg); justify-self: start; }
+  .pn-edge__side { flex-direction: row; justify-content: space-between; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) { .pn-float { animation: none; } }
+.pn-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pn-danger-zone { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }

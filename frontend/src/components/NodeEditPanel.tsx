@@ -1,132 +1,159 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Point } from '../types';
 import { useEditorStore } from '../store/editorStore';
+import { Alert, Badge, Button, Dialog, IconLink, IconTrash, NODE_TYPE_LABEL, NodeTypeIcon, TextField } from '../ui';
+import './panels.css';
 
 interface Props {
   point: Point;
   onClose: () => void;
 }
 
+const COORD_PAIR = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+
+const NAME_HINT: Record<string, string> = {
+  stairs: 'Лестницы с одинаковым названием на разных этажах автоматически связываются между собой.',
+  elevator: 'Лифты с одинаковым названием на разных этажах автоматически связываются между собой.',
+  passage: 'Переходы с одинаковым названием на разных этажах автоматически связываются между собой.',
+  exit: 'Например: «Главный вход». Название видно в поиске и в маршруте.',
+  room: 'Например: «Аудитория 101». Название видно в поиске и в маршруте.',
+};
+
 export function NodeEditPanel({ point, onClose }: Props) {
-  const { updateNode } = useEditorStore();
-  const nameRef = useRef<HTMLInputElement>(null);
+  const { updateNode, removePoint } = useEditorStore();
 
   const [name, setName] = useState(point.name ?? '');
   const [lat, setLat]   = useState(point.lat != null ? String(point.lat) : '');
   const [lon, setLon]   = useState(point.lon != null ? String(point.lon) : '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setName(point.name ?? '');
     setLat(point.lat != null ? String(point.lat) : '');
     setLon(point.lon != null ? String(point.lon) : '');
+    setConfirmDelete(false);
   }, [point.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    nameRef.current?.focus({ preventScroll: true });
-  }, [point.id]);
+  const isExit = point.node_type === 'exit';
+  const typeLabel = NODE_TYPE_LABEL[point.node_type] ?? point.node_type;
+
+  const latNum = lat.trim() !== '' ? parseFloat(lat) : undefined;
+  const lonNum = lon.trim() !== '' ? parseFloat(lon) : undefined;
+  const latError = latNum !== undefined && (isNaN(latNum) || latNum < -90 || latNum > 90)
+    ? 'Широта — число от −90 до 90, например 55.7654' : undefined;
+  const lonError = lonNum !== undefined && (isNaN(lonNum) || lonNum < -180 || lonNum > 180)
+    ? 'Долгота — число от −180 до 180, например 37.6842' : undefined;
+  const hasError = isExit && !!(latError || lonError);
 
   const save = () => {
-    const parsedLat = lat.trim() !== '' ? parseFloat(lat) : undefined;
-    const parsedLon = lon.trim() !== '' ? parseFloat(lon) : undefined;
+    if (hasError) return;
     updateNode(point.id, {
       name: name.trim() || undefined,
-      lat: !isNaN(parsedLat!) ? parsedLat : undefined,
-      lon: !isNaN(parsedLon!) ? parsedLon : undefined,
+      lat: latNum !== undefined && !isNaN(latNum) ? latNum : undefined,
+      lon: lonNum !== undefined && !isNaN(lonNum) ? lonNum : undefined,
     });
     onClose();
   };
 
-  const isExit = point.node_type === 'exit';
+  const remove = () => {
+    removePoint(point.id);
+    onClose();
+  };
+
+  const onEnter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') save(); };
+
+  if (confirmDelete) {
+    return (
+      <Dialog
+        key="confirm"
+        open
+        onClose={() => setConfirmDelete(false)}
+        title="Удалить точку?"
+        size="sm"
+        footer={
+          <>
+            <Button data-autofocus onClick={() => setConfirmDelete(false)}>Не удалять</Button>
+            <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={remove}>Да, удалить точку</Button>
+          </>
+        }
+      >
+        <p>Будет удалена точка «{point.name || typeLabel}» и все линии, которые к ней подходят. Помещения, у которых она была входом, останутся без входа.</p>
+        <p className="pn-muted">Если удалите по ошибке, воспользуйтесь отменой последнего действия.</p>
+      </Dialog>
+    );
+  }
 
   return (
-    <div style={{
-      position: 'absolute',
-      left: point.x + 16,
-      top: point.y - 8,
-      transform: 'translateY(-50%)',
-      zIndex: 500, background: '#fff', border: '1px solid #E5E7EB',
-      borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.14)',
-      padding: 14, display: 'flex', flexDirection: 'column', gap: 10,
-      minWidth: 260,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontWeight: 600, fontSize: 13 }}>
-          Узел · <span style={{ color: '#6B7280', fontWeight: 400 }}>{point.node_type}</span>
-        </span>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#6B7280' }}>✕</button>
+    <Dialog
+      key="edit"
+      open
+      onClose={onClose}
+      title="Свойства точки"
+      size="sm"
+      footer={
+        <>
+          <Button onClick={onClose}>Отмена</Button>
+          <Button variant="primary" onClick={save} disabled={hasError}>Применить</Button>
+        </>
+      }
+    >
+      <div className="pn-row">
+        <span className="pn-muted">Тип точки:</span>
+        <Badge tone="accent" icon={<NodeTypeIcon type={point.node_type} size={16} color="currentColor" />}>{typeLabel}</Badge>
       </div>
 
-      <div>
-        <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 3 }}>Название</div>
-        <input
-          ref={nameRef}
-          value={name}
-          onChange={e => setName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onClose(); }}
-          style={{ width: '100%', padding: '6px 8px', fontSize: 13, border: '1px solid #D1D5DB', borderRadius: 6, boxSizing: 'border-box' }}
-        />
-      </div>
+      <TextField
+        label="Название"
+        data-autofocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={onEnter}
+        hint={NAME_HINT[point.node_type] ?? 'Необязательно. Название видно в поиске и в маршруте.'}
+      />
 
       {isExit && (
         <>
-          <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 2 }}>
-            GPS-координаты выхода (для уличной навигации)
+          <Alert tone="info">Координаты нужны, чтобы строить уличную часть маршрута от этого выхода.</Alert>
+          <div className="pn-grid-2">
+            <TextField
+              label="Широта"
+              inputMode="decimal"
+              value={lat}
+              error={latError}
+              onKeyDown={onEnter}
+              onChange={(e) => {
+                const v = e.target.value;
+                const m = v.match(COORD_PAIR);
+                if (m) { setLat(m[1]); setLon(m[2]); } else { setLat(v); }
+              }}
+              placeholder="55.7654"
+              hint="Можно вставить обе координаты через запятую"
+            />
+            <TextField
+              label="Долгота"
+              inputMode="decimal"
+              value={lon}
+              error={lonError}
+              onKeyDown={onEnter}
+              onChange={(e) => {
+                const v = e.target.value;
+                const m = v.match(COORD_PAIR);
+                if (m) { setLat(m[1]); setLon(m[2]); } else { setLon(v); }
+              }}
+              placeholder="37.6842"
+            />
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 11, color: '#9CA3AF', marginBottom: 2 }}>Широта</div>
-              <input
-                value={lat}
-                onChange={e => {
-                  const v = e.target.value;
-                  const m = v.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-                  if (m) { setLat(m[1]); setLon(m[2]); } else { setLat(v); }
-                }}
-                placeholder="55.7654 или 55.7654, 37.6842"
-                style={{ width: '100%', padding: '6px 8px', fontSize: 13, border: '1px solid #D1D5DB', borderRadius: 6, boxSizing: 'border-box' }}
-              />
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 11, color: '#9CA3AF', marginBottom: 2 }}>Долгота</div>
-              <input
-                value={lon}
-                onChange={e => {
-                  const v = e.target.value;
-                  const m = v.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-                  if (m) { setLat(m[1]); setLon(m[2]); } else { setLon(v); }
-                }}
-                placeholder="37.6842"
-                style={{ width: '100%', padding: '6px 8px', fontSize: 13, border: '1px solid #D1D5DB', borderRadius: 6, boxSizing: 'border-box' }}
-              />
-            </div>
-          </div>
-          {lat && lon && (
-            <a
-              href={`https://yandex.ru/maps/?pt=${lon},${lat}&z=18`}
-              target="_blank"
-              rel="noreferrer"
-              style={{ fontSize: 11, color: '#2563EB', textDecoration: 'none' }}
-            >
-              ↗ Проверить на карте
+          {lat && lon && !hasError && (
+            <a className="pn-link" href={`https://yandex.ru/maps/?pt=${lon},${lat}&z=18`} target="_blank" rel="noreferrer">
+              <IconLink size={20} /> Проверить на карте (откроется в новой вкладке)
             </a>
           )}
         </>
       )}
 
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button
-          onClick={save}
-          style={{ flex: 1, padding: '7px 0', fontSize: 13, fontWeight: 600, background: '#2563EB', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' }}
-        >
-          Сохранить
-        </button>
-        <button
-          onClick={onClose}
-          style={{ padding: '7px 12px', fontSize: 13, background: '#F3F4F6', border: 'none', borderRadius: 6, cursor: 'pointer', color: '#374151' }}
-        >
-          Отмена
-        </button>
+      <div className="pn-danger-zone">
+        <Button variant="secondary" iconLeft={<IconTrash size={20} />} onClick={() => setConfirmDelete(true)}>Удалить точку</Button>
       </div>
-    </div>
+    </Dialog>
   );
 }

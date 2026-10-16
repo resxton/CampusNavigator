@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { getObjectTypes, createObjectType, createObject } from '../api';
+import { Alert, Button, Chip, Dialog, NODE_TYPE_LABEL, SegmentedControl, Select, Spinner, TextField, Textarea } from '../ui';
+import { nodeTitle } from './panelParts';
+import './panels.css';
 
 /**
  * Modal dialog that appears after a polygon is drawn.
@@ -16,6 +19,8 @@ export const PolygonBindDialog: React.FC = () => {
   const [description, setDescription] = useState('');
   const [entryNodeIds, setEntryNodeIds] = useState<string[]>([]);
   const [addingNode, setAddingNode] = useState('');
+  const [objectFilter, setObjectFilter] = useState('');
+  const [selectError, setSelectError] = useState<string | undefined>(undefined);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +39,8 @@ export const PolygonBindDialog: React.FC = () => {
     setError(null);
     setMode('new');
     setAddingNode('');
+    setObjectFilter('');
+    setSelectError(undefined);
     const match = points.find(
       p => (BINDABLE_TYPES as readonly string[]).includes(p.node_type) && p.name === pendingPolygon.suggestedName
     );
@@ -93,7 +100,7 @@ export const PolygonBindDialog: React.FC = () => {
   const handleCancel = () => setPendingPolygon(null);
 
   const handleConfirm = async () => {
-    if (!planId) { setError('planId не установлен — перезагрузите страницу'); return; }
+    if (!planId) { setError('Не удалось определить текущий план. Обновите страницу и повторите.'); return; }
     setLoading(true);
     setError(null);
 
@@ -102,7 +109,7 @@ export const PolygonBindDialog: React.FC = () => {
       let objectName: string;
 
       if (mode === 'existing') {
-        if (!selectedObjectId) { setError('Выберите объект'); setLoading(false); return; }
+        if (!selectedObjectId) { setSelectError('Выберите объект из списка'); setLoading(false); return; }
         const obj = dbObjects.find(o => o.id === selectedObjectId)!;
         objectId   = obj.id;
         objectName = obj.name;
@@ -149,177 +156,125 @@ export const PolygonBindDialog: React.FC = () => {
     setAddingNode('');
   };
 
-  const overlay: React.CSSProperties = {
-    position: 'fixed', inset: 0,
-    background: 'rgba(0,0,0,0.35)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    zIndex: 1000,
+  const pointLabel = (id: string) => {
+    const pt = points.find(p => p.id === id);
+    if (!pt) return 'Удалённая точка';
+    return nodeTitle(NODE_TYPE_LABEL[pt.node_type] ?? pt.node_type, pt.name, pt.x, pt.y);
   };
-  const panel: React.CSSProperties = {
-    background: '#fff', borderRadius: 10,
-    padding: '20px 24px', width: 380, maxWidth: '90vw',
-    boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    display: 'flex', flexDirection: 'column', gap: 14,
-  };
-  const label: React.CSSProperties = {
-    fontSize: 12, color: '#6B7280', display: 'block', marginBottom: 4,
-  };
-  const input: React.CSSProperties = {
-    width: '100%', padding: '6px 10px',
-    border: '1px solid #D1D5DB', borderRadius: 6,
-    fontSize: 13, color: '#111827', boxSizing: 'border-box',
-  };
-  const select: React.CSSProperties = { ...input };
 
   if (isAutoBind) return (
-    <div style={overlay}>
-      <div style={{ ...panel, alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 13, color: '#6B7280' }}>Привязываю «{pendingPolygon.suggestedName}»…</span>
-        {error && <span style={{ fontSize: 12, color: '#DC2626' }}>{error}</span>}
+    <Dialog open onClose={handleCancel} title="Привязка помещения" size="sm"
+      footer={error ? <Button onClick={handleCancel}>Закрыть</Button> : undefined}>
+      <div className="pn-row" role="status">
+        <Spinner label="" />
+        <span>Привязываем «{pendingPolygon.suggestedName}»…</span>
       </div>
-    </div>
+      {error && <Alert tone="danger" title="Не получилось привязать">{error}</Alert>}
+    </Dialog>
   );
 
+  const filteredObjects = dbObjects.filter(o => o.name.toLowerCase().includes(objectFilter.trim().toLowerCase()));
+  const availableNodes = bindablePoints.filter(p => !entryNodeIds.includes(p.id));
+
   return (
-    <div style={overlay} onClick={handleCancel}>
-      <div style={panel} onClick={e => e.stopPropagation()}>
-        <div style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>
-          Привязка полигона к объекту
-        </div>
+    <Dialog
+      open
+      onClose={handleCancel}
+      title="Привязка помещения"
+      size="md"
+      footer={
+        <>
+          <Button onClick={handleCancel}>Отмена</Button>
+          <Button variant="primary" onClick={handleConfirm} loading={loading}>
+            {loading ? 'Сохраняем…' : 'Сохранить'}
+          </Button>
+        </>
+      }
+    >
+      <p className="pn-lead">Контур нарисован. Укажите, какое помещение он обозначает и откуда в него входят.</p>
 
-        {/* Mode toggle */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          {(['new', 'existing'] as const).map(m => (
-            <button
-              key={m}
-              onClick={() => setMode(m)}
-              disabled={m === 'existing' && dbObjects.length === 0}
-              style={{
-                flex: 1, padding: '5px 0', fontSize: 12, borderRadius: 6, cursor: 'pointer',
-                border: '1px solid', fontWeight: mode === m ? 600 : 400,
-                borderColor: mode === m ? '#2563EB' : '#D1D5DB',
-                background:  mode === m ? '#EFF6FF' : '#fff',
-                color:        mode === m ? '#2563EB' : '#6B7280',
-                opacity: m === 'existing' && dbObjects.length === 0 ? 0.4 : 1,
-              }}
-            >
-              {m === 'new' ? 'Создать объект' : 'Выбрать из списка'}
-            </button>
+      <SegmentedControl
+        ariaLabel="Как привязать контур"
+        fullWidth
+        value={mode}
+        onChange={(m) => { setMode(m); setSelectError(undefined); }}
+        options={[
+          { value: 'new', label: 'Новое помещение' },
+          { value: 'existing', label: 'Уже существующее', disabled: dbObjects.length === 0 },
+        ]}
+      />
+      {dbObjects.length === 0 && <p className="pn-muted">Существующих помещений на этом плане пока нет.</p>}
+
+      {mode === 'new' ? (
+        <TextField
+          label="Название помещения"
+          data-autofocus
+          value={newObjectName}
+          onChange={e => setNewObjectName(e.target.value)}
+          placeholder="Например: Аудитория 101"
+        />
+      ) : (
+        <div className="pn-stack pn-stack--tight">
+          {dbObjects.length > 8 && (
+            <TextField label="Найти помещение" type="search" value={objectFilter}
+              onChange={e => setObjectFilter(e.target.value)} placeholder="Начните вводить название" />
+          )}
+          <Select
+            label="Помещение"
+            value={selectedObjectId}
+            error={selectError}
+            onChange={e => {
+              const id = Number(e.target.value);
+              setSelectedObjectId(id);
+              setSelectError(undefined);
+              const obj = dbObjects.find(o => o.id === id);
+              setDescription(obj?.description ?? '');
+            }}
+          >
+            <option value="">— выберите из списка —</option>
+            {filteredObjects.map(o => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </Select>
+          {objectFilter && filteredObjects.length === 0 && <p className="pn-muted">Ничего не найдено. Измените запрос.</p>}
+        </div>
+      )}
+
+      <Textarea
+        label="Описание (необязательно)"
+        value={description}
+        onChange={e => setDescription(e.target.value)}
+        placeholder="Например: лекционная аудитория на 120 мест"
+      />
+
+      <div className="pn-stack pn-stack--tight">
+        <div className="pn-strong">Входы в помещение</div>
+        {entryNodeIds.length === 0 ? (
+          <Alert tone="warning" title="Вход не выбран">
+            Без входа маршрут до этого помещения построить не получится. Добавьте хотя бы одну точку входа.
+          </Alert>
+        ) : (
+          <div className="pn-chips">
+            {entryNodeIds.map(id => (
+              <Chip key={id} onRemove={() => removeEntry(id)} removeLabel="Убрать вход">{pointLabel(id)}</Chip>
+            ))}
+          </div>
+        )}
+        <Select
+          label={entryNodeIds.length === 0 ? 'Добавить вход' : 'Добавить ещё один вход'}
+          value={addingNode}
+          onChange={e => addEntry(e.target.value)}
+          disabled={availableNodes.length === 0}
+          hint={availableNodes.length === 0 ? 'Нет подходящих точек. Сначала поставьте на плане точку у двери.' : 'Помещение может иметь несколько входов.'}
+        >
+          <option value="">— выберите точку —</option>
+          {availableNodes.map(p => (
+            <option key={p.id} value={p.id}>{nodeTitle(NODE_TYPE_LABEL[p.node_type] ?? p.node_type, p.name, p.x, p.y)}</option>
           ))}
-        </div>
-
-        {/* New object */}
-        {mode === 'new' && (
-          <div>
-            <span style={label}>Название нового объекта</span>
-            <input
-              style={input}
-              value={newObjectName}
-              onChange={e => setNewObjectName(e.target.value)}
-              placeholder="Аудитория 101"
-              autoFocus
-            />
-          </div>
-        )}
-
-        {/* Existing object picker */}
-        {mode === 'existing' && (
-          <div>
-            <span style={label}>Объект</span>
-            <select
-              style={select}
-              value={selectedObjectId}
-              onChange={e => {
-                const id = Number(e.target.value);
-                setSelectedObjectId(id);
-                const obj = dbObjects.find(o => o.id === id);
-                setDescription(obj?.description ?? '');
-              }}
-            >
-              <option value="">— выберите —</option>
-              {dbObjects.map(o => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Description (optional) */}
-        <div>
-          <span style={label}>Описание (опционально)</span>
-          <textarea
-            style={{ ...input, resize: 'vertical', minHeight: 56, fontFamily: 'inherit' } as React.CSSProperties}
-            value={description}
-            onChange={e => setDescription(e.target.value)}
-            placeholder="Лекционная аудитория на 120 мест"
-            rows={2}
-          />
-        </div>
-
-        {/* Entry nav-nodes */}
-        <div>
-          <span style={label}>Точки входа</span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
-            {entryNodeIds.length === 0 && (
-              <span style={{ fontSize: 11, color: '#9CA3AF' }}>нет — маршрут к объекту недоступен</span>
-            )}
-            {entryNodeIds.map(id => {
-              const pt = points.find(p => p.id === id);
-              const label = pt?.name || `${pt?.node_type ?? 'node'} [${pt?.x.toFixed(0)}, ${pt?.y.toFixed(0)}]`;
-              return (
-                <span key={id} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 4,
-                  background: '#EFF6FF', border: '1px solid #BFDBFE',
-                  borderRadius: 4, padding: '2px 6px', fontSize: 11, color: '#1D4ED8',
-                }}>
-                  {label}
-                  <button
-                    onClick={() => removeEntry(id)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', padding: 0, lineHeight: 1 }}
-                  >×</button>
-                </span>
-              );
-            })}
-          </div>
-          <select
-            style={{ ...select, width: 'auto', minWidth: '100%' }}
-            value={addingNode}
-            onChange={e => addEntry(e.target.value)}
-          >
-            <option value="">+ добавить точку входа</option>
-            {bindablePoints
-              .filter(p => !entryNodeIds.includes(p.id))
-              .map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name || `${p.node_type} [${p.x.toFixed(0)}, ${p.y.toFixed(0)}]`}
-                </option>
-              ))}
-          </select>
-        </div>
-
-        {error && (
-          <div style={{ fontSize: 12, color: '#DC2626', background: '#FEF2F2', padding: '6px 10px', borderRadius: 6 }}>
-            {error}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-          <button
-            onClick={handleCancel}
-            style={{ padding: '6px 16px', border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff', color: '#374151', fontSize: 13, cursor: 'pointer' }}
-          >
-            Отмена
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={loading}
-            style={{ padding: '6px 16px', border: 'none', borderRadius: 6, background: '#2563EB', color: '#fff', fontSize: 13, fontWeight: 600, cursor: loading ? 'wait' : 'pointer' }}
-          >
-            {loading ? 'Сохраняю…' : 'Готово'}
-          </button>
-        </div>
+        </Select>
       </div>
-    </div>
+
+      {error && <Alert tone="danger" title="Не удалось сохранить">{error}</Alert>}
+    </Dialog>
   );
 };

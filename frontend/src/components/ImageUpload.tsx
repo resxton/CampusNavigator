@@ -1,6 +1,8 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { uploadPlanImage, patchPlanDimensions } from '../api';
+import { Alert, Button, Card, Dialog, IconImage, IconTrash, IconUpload, NumberField, Spinner } from '../ui';
+import './panels.css';
 
 interface ImageUploadProps {
   planId: number;
@@ -11,6 +13,10 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
     useEditorStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [sizeError, setSizeError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Reset file input when image is cleared from store
   useEffect(() => {
@@ -23,6 +29,8 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setUploadError(null);
+    setUploading(true);
     // Use a local object URL only to read image dimensions for aspect-ratio adjustment.
     // The actual image is uploaded to the server — we store its URL, not base64.
     const localUrl = URL.createObjectURL(file);
@@ -35,130 +43,97 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
         const { photo_url } = await uploadPlanImage(planId, file);
         setImage(photo_url);
       } catch (err) {
-        alert(`Ошибка загрузки изображения: ${(err as Error).message}`);
+        setUploadError(`Не удалось загрузить изображение: ${(err as Error).message}. Проверьте соединение и попробуйте ещё раз.`);
+      } finally {
+        setUploading(false);
       }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(localUrl);
+      setUploading(false);
+      setUploadError('Не удалось прочитать файл. Выберите изображение в формате PNG или JPG.');
     };
     img.src = localUrl;
     // Reset input so the same file can be re-selected
     e.target.value = '';
   };
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    padding: '5px 8px',
-    border: '1px solid #D1D5DB',
-    borderRadius: '5px',
-    fontSize: '13px',
-    color: '#111827',
-    background: '#fff',
-    boxSizing: 'border-box',
+  const patch = (dims: { real_width: number; real_height: number; resolution: number }) => {
+    setSizeError(null);
+    patchPlanDimensions(planId, dims).catch((err: Error) =>
+      setSizeError(`Размеры не сохранились: ${err.message}. Они останутся в редакторе, но на сервере не обновятся.`));
   };
 
-  const sectionTitle = (text: string) => (
-    <div style={{
-      fontSize: '11px',
-      fontWeight: '600',
-      textTransform: 'uppercase' as const,
-      letterSpacing: '0.6px',
-      color: '#9CA3AF',
-      marginBottom: '10px',
-    }}>
-      {text}
-    </div>
-  );
-
-  const fieldLabel = (text: string) => (
-    <label style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginBottom: '4px' }}>
-      {text}
-    </label>
-  );
+  const pickFile = () => fileInputRef.current?.click();
 
   return (
-    <div style={{ padding: '12px 14px', borderBottom: '1px solid #F3F4F6' }}>
-      {sectionTitle('Изображение')}
+    <div className="pn-inspector">
+      <Card title="Подложка плана">
+        <div className="pn-photo">
+          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" onChange={handleImageUpload}
+            className="pn-file" tabIndex={-1} aria-hidden="true" />
 
-      <div style={{ marginBottom: '10px' }}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg"
-          onChange={handleImageUpload}
-          style={{ display: 'none' }}
-          id="image-upload-input"
-        />
-        <label
-          htmlFor="image-upload-input"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            width: '100%',
-            padding: '7px',
-            border: '1px dashed #D1D5DB',
-            borderRadius: '6px',
-            background: image ? '#EFF6FF' : '#F9FAFB',
-            color: image ? '#1D4ED8' : '#6B7280',
-            fontSize: '13px',
-            cursor: 'pointer',
-            boxSizing: 'border-box',
-            transition: 'background 0.15s',
-          }}
-        >
-          {image ? '🖼 Изображение загружено' : '📸 Загрузить фон'}
-        </label>
-        {image && (
-          <button
-            onClick={() => setImage(null)}
-            style={{
-              marginTop: '5px',
-              width: '100%',
-              padding: '4px',
-              border: '1px solid #FCA5A5',
-              borderRadius: '5px',
-              background: '#FEF2F2',
-              color: '#DC2626',
-              fontSize: '12px',
-              cursor: 'pointer',
-            }}
-          >
-            Удалить изображение
-          </button>
-        )}
-      </div>
+          {uploading ? (
+            <div className="pn-photo__empty" role="status">
+              <Spinner label="" />
+              <span className="pn-strong">Загружаем изображение…</span>
+              <span>Это может занять несколько секунд</span>
+            </div>
+          ) : image ? (
+            <>
+              <img className="pn-photo__thumb" src={image} alt="Подложка плана: загруженное изображение" />
+              <div className="pn-photo__actions">
+                <Button iconLeft={<IconUpload size={20} />} onClick={pickFile}>Заменить</Button>
+                <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={() => setConfirmDelete(true)}>Удалить</Button>
+              </div>
+            </>
+          ) : (
+            <div className="pn-photo__empty">
+              <IconImage size={32} />
+              <span>Подложка — это скан или фото плана, по которому вы расставляете точки.</span>
+              <Button variant="primary" iconLeft={<IconUpload size={20} />} onClick={pickFile}>Загрузить изображение</Button>
+              <span className="pn-muted">Форматы: PNG или JPG</span>
+            </div>
+          )}
 
-      <div style={{ height: '1px', background: '#F3F4F6', margin: '12px 0' }} />
-      {sectionTitle('Размеры холста')}
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-        <div>
-          {fieldLabel('Ширина (м)')}
-          <input
-            type="number" min="1" value={realWidth}
-            onChange={(e) => setRealDimensions(Number(e.target.value), realHeight)}
-            onBlur={(e) => patchPlanDimensions(planId, { real_width: Number(e.target.value), real_height: realHeight, resolution })}
-            style={inputStyle}
-          />
+          {uploadError && <Alert tone="danger" title="Ошибка загрузки" onClose={() => setUploadError(null)}>{uploadError}</Alert>}
         </div>
-        <div>
-          {fieldLabel('Высота (м)')}
-          <input
-            type="number" min="1" value={realHeight}
-            onChange={(e) => setRealDimensions(realWidth, Number(e.target.value))}
-            onBlur={(e) => patchPlanDimensions(planId, { real_width: realWidth, real_height: Number(e.target.value), resolution })}
-            style={inputStyle}
-          />
+      </Card>
+
+      <Card title="Размер и масштаб плана">
+        <div className="pn-stack">
+          <p className="pn-lead">Укажите реальные размеры помещения — по ним считаются расстояния в маршрутах.</p>
+          <div className="pn-grid-2">
+            <NumberField label="Ширина" unit="м" min={1} value={realWidth}
+              onChange={(e) => setRealDimensions(Number(e.target.value), realHeight)}
+              onBlur={(e) => patch({ real_width: Number(e.target.value), real_height: realHeight, resolution })} />
+            <NumberField label="Высота" unit="м" min={1} value={realHeight}
+              onChange={(e) => setRealDimensions(realWidth, Number(e.target.value))}
+              onBlur={(e) => patch({ real_width: realWidth, real_height: Number(e.target.value), resolution })} />
+          </div>
+          <NumberField label="Точность плана" unit="пикс/м" min={1} value={resolution}
+            hint="Сколько пикселей на экране соответствует одному метру. Обычно менять не нужно."
+            onChange={(e) => setResolution(Number(e.target.value))}
+            onBlur={(e) => patch({ real_width: realWidth, real_height: realHeight, resolution: Number(e.target.value) })} />
+          <p className="pn-sum">Размер холста: {Math.round(realWidth * resolution)} × {Math.round(realHeight * resolution)} пикс.</p>
+          {sizeError && <Alert tone="danger" onClose={() => setSizeError(null)}>{sizeError}</Alert>}
         </div>
-      </div>
-      <div>
-        {fieldLabel('Разрешение (px/м)')}
-        <input
-          type="number" min="1" value={resolution}
-          onChange={(e) => setResolution(Number(e.target.value))}
-          onBlur={(e) => patchPlanDimensions(planId, { real_width: realWidth, real_height: realHeight, resolution: Number(e.target.value) })}
-          style={inputStyle}
-        />
-      </div>
+      </Card>
+
+      <Dialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="Удалить подложку?"
+        size="sm"
+        footer={
+          <>
+            <Button data-autofocus onClick={() => setConfirmDelete(false)}>Оставить</Button>
+            <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={() => { setImage(null); setConfirmDelete(false); }}>Да, удалить</Button>
+          </>
+        }
+      >
+        <p>Изображение исчезнет с плана. Точки, линии и помещения останутся на месте. Загрузить изображение снова можно в любой момент.</p>
+      </Dialog>
     </div>
   );
 };
