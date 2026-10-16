@@ -132,7 +132,7 @@ def test_recompute_creates_all_pairs_bumps_revisions_and_lists(env, ors):
     client, Session, ids = env
     revs = {k: _rev(Session, v["structure"]) for k, v in ids.items()}
     r = client.post("/admin/outdoor-links/recompute", json={})
-    assert r.status_code == 200 and r.json() == {"computed": 3, "skipped": 0, "errors": []}
+    assert r.status_code == 200 and r.json() == {"computed": 3, "skipped": 0, "manual_only": 0, "errors": []}
     assert SECRET not in r.text and len(ors.calls) == 3
     assert all(_rev(Session, ids[k]["structure"]) > revs[k] for k in ids)
 
@@ -308,3 +308,168 @@ def test_link_order_constraint_rejects_reversed_pair(env):
         db.add(OutdoorLink(from_node_id=b, to_node_id=a, distance_m=1))
         with pytest.raises(Exception):
             db.commit()
+
+
+# ── классы выходов (exit_zone) ───────────────────────────────────────────────
+
+def _set_zone(Session, node_ids, zone):
+    with Session() as db:
+        db.query(NavNode).filter(NavNode.id.in_(node_ids)).update({"exit_zone": zone}, synchronize_session=False)
+        db.commit()
+
+
+def _zone_of(Session, node_id):
+    with Session() as db:
+        return db.get(NavNode, node_id).exit_zone
+
+
+def test_default_zone_is_outside_and_exported(env):
+    client, Session, ids = env
+    assert _zone_of(Session, ids["S1"]["exit"]) == "outside"
+    ex = client.get("/mobile/offline/export", params={"structure_id": ids["S1"]["structure"]}).json()
+    assert {n["exit_zone"] for n in ex["nav_nodes"]} == {"outside"}
+    g = client.get(f"/admin/plans/{ids['S1']['plan']}/graph").json()
+    assert all(n["exit_zone"] == "outside" for n in g["nav_nodes"])
+
+
+def test_recompute_skips_inside_pairs_and_reports_manual_only(env, ors):
+    client, Session, ids = env
+    _set_zone(Session, [ids["S1"]["exit"], ids["S2"]["exit"]], "inside")
+    r = client.post("/admin/outdoor-links/recompute", json={}).json()
+    assert r == {"computed": 0, "skipped": 0, "manual_only": 1, "errors": []} and ors.calls == []
+    # explicit inside pair: not an error, counted as manual-only; cross-class pair: an error
+    r = client.post("/admin/outdoor-links/recompute",
+                    json={"pairs": [[ids["S1"]["exit"], ids["S2"]["exit"]], [ids["S1"]["exit"], ids["S3"]["exit"]]]}).json()
+    assert r["manual_only"] == 1 and r["computed"] == 0 and len(r["errors"]) == 1 and ors.calls == []
+
+
+def test_recompute_calls_ors_only_for_outside_pairs(env, ors):
+    client, Session, ids = env
+    _set_zone(Session, [ids["S2"]["exit"]], "inside")
+    r = client.post("/admin/outdoor-links/recompute", json={}).json()
+    assert r["computed"] == 1 and r["manual_only"] == 0 and len(ors.calls) == 1   # только S1—S3
+    row = client.get("/admin/outdoor-links").json()[0]
+    assert {row["from_node"]["structure_name"], row["to_node"]["structure_name"]} == {"S1", "S3"}
+    assert row["zone"] == "outside" and row["needs_manual"] is False
+
+
+def test_manual_create_validates_and_upserts(env, ors):
+    client, Session, ids = env
+    a, b, c = ids["S1"]["exit"], ids["S2"]["exit"], ids["S3"]["exit"]
+    _set_zone(Session, [a, b], "inside")
+    body = {"from_node_id": b, "to_node_id": a, "distance_m": 45.5, "duration_s": 40}
+    sids = [v["structure"] for v in ids.values()]
+    before = [_rev(Session, s) for s in sids]
+    r = client.post("/admin/outdoor-links", json=body)
+    assert r.status_code == 201
+    j = r.json()
+    assert j["source"] == "manual" and j["distance_m"] == 45.5 and j["zone"] == "inside" and j["needs_manual"] is False
+    assert j["from_node"]["node_id"] < j["to_node"]["node_id"]               # пара нормализована
+    assert j["from_node"]["exit_zone"] == "inside" and j["has_path"] is False
+    assert _rev(Session, ids["S1"]["structure"]) > before[0] and _rev(Session, ids["S2"]["structure"]) > before[1]
+    again = client.post("/admin/outdoor-links", json={**body, "distance_m": 50})
+    assert again.status_code == 200 and again.json()["id"] == j["id"] and again.json()["distance_m"] == 50
+    assert len(_links(Session)) == 1
+
+    # валидация
+    assert client.post("/admin/outdoor-links", json={**body, "to_node_id": c}).status_code == 422        # разные классы
+    assert client.post("/admin/outdoor-links", json={**body, "to_node_id": ids["S1"]["room"]}).status_code == 422   # не exit
+    assert client.post("/admin/outdoor-links", json={**body, "to_node_id": b}).status_code == 422        # тот же узел
+    assert client.post("/admin/outdoor-links", json={**body, "to_node_id": 99999}).status_code == 404
+    assert client.post("/admin/outdoor-links", json={**body, "distance_m": 0}).status_code == 422
+    with Session() as db:   # второй выход на том же плане
+        extra = NavNode(plan_id=ids["S1"]["plan"], x=5, y=5, name="Ещё", node_type="exit", lat=55.7651, lon=37.6851,
+                        exit_zone="inside")
+        db.add(extra)
+        db.commit()
+        extra_id = extra.id
+    assert client.post("/admin/outdoor-links", json={**body, "from_node_id": extra_id, "to_node_id": a}).status_code == 422
+
+
+def test_pairs_list_has_all_valid_pairs_and_marks_manual_needed(env, ors):
+    client, Session, ids = env
+    a, b, c = ids["S1"]["exit"], ids["S2"]["exit"], ids["S3"]["exit"]
+    _set_zone(Session, [a, b], "inside")
+    pairs = client.get("/admin/outdoor-links/pairs").json()
+    keys = {(p["from_node"]["node_id"], p["to_node"]["node_id"]) for p in pairs}
+    assert keys == {(a, b)}                                    # S3 другого класса: межклассовых пар нет
+    assert pairs[0]["zone"] == "inside" and pairs[0]["needs_manual"] is True and pairs[0]["link_id"] is None
+    client.post("/admin/outdoor-links", json={"from_node_id": a, "to_node_id": b, "distance_m": 30})
+    done = client.get("/admin/outdoor-links/pairs").json()[0]
+    assert done["needs_manual"] is False and done["distance_m"] == 30 and done["source"] == "manual"
+    assert client.get("/admin/outdoor-links/pairs", params={"missing_only": True}).json() == []
+    _set_zone(Session, [a, b], "outside")
+    allp = client.get("/admin/outdoor-links/pairs").json()
+    assert len(allp) == 3 and all(p["needs_manual"] is False for p in allp)
+    assert len(client.get("/admin/outdoor-links/pairs", params={"missing_only": True}).json()) == 2
+
+
+def test_router_never_joins_cross_class_and_inside_needs_no_gps(env, ors):
+    client, Session, ids = env
+    a, b, c = ids["S1"]["exit"], ids["S2"]["exit"], ids["S3"]["exit"]
+    room = {k: v["room"] for k, v in ids.items()}
+    _set_zone(Session, [a, b], "inside")
+    with Session() as db:
+        with pytest.raises(ValueError, match="No route"):
+            routing.compute_route(db, from_node_id=room["S1"], to_node_id=room["S3"])   # внутр.→наруж.
+        fallback = routing.compute_route(db, from_node_id=room["S1"], to_node_id=room["S2"])   # Haversine + штраф
+    assert fallback.total_distance > 100
+    with Session() as db:
+        db.query(NavNode).filter(NavNode.id.in_([a, b])).update({"lat": None, "lon": None}, synchronize_session=False)
+        db.commit()
+    with Session() as db:
+        with pytest.raises(ValueError, match="No route"):
+            routing.compute_route(db, from_node_id=room["S1"], to_node_id=room["S2"])
+    client.post("/admin/outdoor-links", json={"from_node_id": a, "to_node_id": b, "distance_m": 35})
+    with Session() as db:   # внутренняя ручная ссылка работает без GPS; штраф одного здания остаётся
+        r = routing.compute_route(db, from_node_id=room["S1"], to_node_id=room["S2"])
+    assert r.total_distance == 20 + 35 + routing.SAME_BUILDING_OUTDOOR_PENALTY
+
+
+def test_saving_graph_keeps_exit_zone_with_and_without_the_field(env, ors):
+    client, Session, ids = env
+    plan, old = ids["S1"]["plan"], ids["S1"]["exit"]
+    _set_zone(Session, [old], "inside")
+    node = {"x": 130, "y": 5, "name": "Выход А1", "node_type": "exit", "lat": 55.7650, "lon": 37.6850}
+
+    r = _put_graph(client, plan, node)                                   # поля нет → переносится
+    new = next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")
+    assert new["id"] != old and new["exit_zone"] == "inside"
+    assert _zone_of(Session, new["id"]) == "inside"
+
+    r = _put_graph(client, plan, {**node, "name": "Переименован"})       # переименован, не сдвинут
+    assert next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")["exit_zone"] == "inside"
+
+    r = _put_graph(client, plan, {**node, "name": "Переименован", "exit_zone": "outside"})   # явное значение главнее
+    assert next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")["exit_zone"] == "outside"
+    r = _put_graph(client, plan, {**node, "exit_zone": "inside"})
+    assert next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")["exit_zone"] == "inside"
+    assert _put_graph(client, plan, {**node, "exit_zone": "weird"}).status_code == 422
+
+    # новый выход без прежнего аналога — по умолчанию 'outside'
+    r = _put_graph(client, plan, {**node, "name": "Другой", "lat": 55.7700, "lon": 37.6900})
+    assert next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")["exit_zone"] == "outside"
+
+
+def test_saving_graph_keeps_zone_and_manual_link_of_gpsless_inside_exit(env, ors):
+    client, Session, ids = env
+    a, b = ids["S1"]["exit"], ids["S2"]["exit"]
+    _set_zone(Session, [a, b], "inside")
+    with Session() as db:
+        db.query(NavNode).filter(NavNode.id.in_([a, b])).update({"lat": None, "lon": None}, synchronize_session=False)
+        db.commit()
+    client.post("/admin/outdoor-links", json={"from_node_id": a, "to_node_id": b, "distance_m": 35})
+    r = _put_graph(client, ids["S1"]["plan"], {"x": 1, "y": 1, "name": "Выход А1", "node_type": "exit"})
+    new = next(n for n in r.json()["nav_nodes"] if n["node_type"] == "exit")
+    assert new["exit_zone"] == "inside"
+    links = _links(Session)
+    assert len(links) == 1 and links[0][3] == 35 and links[0][4] == "manual" and new["id"] in links[0][1:3]
+
+
+def test_changing_zone_in_editor_drops_now_cross_class_links(env, ors):
+    client, Session, ids = env
+    client.post("/admin/outdoor-links/recompute", json={})
+    assert len(_links(Session)) == 3
+    _put_graph(client, ids["S1"]["plan"], {"x": 130, "y": 5, "name": "Выход А1", "node_type": "exit",
+                                           "lat": 55.7650, "lon": 37.6850, "exit_zone": "inside"})
+    assert len(_links(Session)) == 1      # осталась только S2—S3

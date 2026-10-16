@@ -194,6 +194,9 @@ class NavNode(Base):
     shaft_id: Mapped[int | None] = mapped_column(
         ForeignKey("shaft.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Только для exit: 'outside' (на улицу) | 'inside' (дворовый, внутри периметра). Уличные
+    # рёбра соединяют выходы одного класса (см. services/routing.build_graph).
+    exit_zone: Mapped[str] = mapped_column(String(10), nullable=False, default="outside", server_default="outside")
 
     plan: Mapped["Plan"] = relationship(back_populates="nav_nodes")
     shaft: Mapped["Shaft | None"] = relationship(back_populates="nodes")

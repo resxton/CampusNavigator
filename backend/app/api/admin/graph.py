@@ -79,7 +79,7 @@ def _build_graph_out(plan: Plan, db: Session) -> PlanGraphOut:
         image_url=effective_photo_url(plan.photo_url, plan.minio_object_key),
         nav_nodes=[
             NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type, lat=n.lat, lon=n.lon,
-                       shaft_id=n.shaft_id)
+                       shaft_id=n.shaft_id, exit_zone=n.exit_zone)
             for n in nodes
         ],
         nav_edges=[
@@ -360,6 +360,17 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
     # снимаем их до удаления, пересоздаём на новых exit-узлах ниже (шаг 3b); второй конец ссылки
     # лежит в другой структуре, id этого конца в её экспорте меняется — бампим и её.
     saved_links = outdoor_paths.snapshot_links(db, own_node_ids)
+    # Выходы плана до пересоздания: сопоставляем с выходами из payload (имя + GPS), чтобы перенести
+    # exit_zone (если редактор его не прислал) и ссылки на новые id.
+    old_exits = {
+        n.id: (n.name, n.lat, n.lon, n.exit_zone)
+        for n in db.query(NavNode).filter(NavNode.plan_id == plan_id, NavNode.node_type == "exit").all()
+    }
+    exit_match = outdoor_paths.match_points(
+        {i: v[:3] for i, v in old_exits.items()},
+        [(n.client_id, n.name, n.lat, n.lon) for n in payload.nav_nodes if n.node_type == "exit"],
+    )
+    carried_zone = {cid: old_exits[oid][3] for oid, cid in exit_match.items()}
     bump_for_nodes(db, {
         n for l in saved_links for n in (l.from_node_id, l.to_node_id) if n not in l.own_keys
     })
@@ -378,20 +389,22 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             lat=node_in.lat,
             lon=node_in.lon,
             shaft_id=node_in.shaft_id,
+            exit_zone=(node_in.exit_zone if node_in.node_type == "exit" else None)
+            or carried_zone.get(node_in.client_id) or "outside",
         )
         db.add(node)
         db.flush()
         client_id_map[node_in.client_id] = node.id
         node_coords[node.id] = (node_in.x, node_in.y)
 
-    # 3b. Restore outdoor links onto the recreated exit nodes (matched by name + GPS)
+    # 3b. Restore outdoor links onto the recreated exit nodes (matched by name + GPS); links whose
+    # ends ended up in different classes (editor changed exit_zone) are dropped.
     if saved_links:
-        new_exits = [
-            (client_id_map[n.client_id], n.name, n.lat, n.lon)
-            for n in payload.nav_nodes
-            if n.node_type == "exit" and n.lat is not None and n.lon is not None
-        ]
-        outdoor_paths.restore_links(db, saved_links, new_exits)
+        outdoor_paths.restore_links(
+            db, saved_links, {oid: client_id_map[cid] for oid, cid in exit_match.items()}
+        )
+        db.flush()
+        outdoor_paths.drop_cross_zone_links(db, client_id_map.values())
 
     # 4. Insert edges, resolving client_ids → db ids
     seen_pairs: set[tuple[int, int]] = set()

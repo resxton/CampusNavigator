@@ -56,6 +56,7 @@ def build(exports: list[dict]):
                 structure_name=ex["structure_name"], building_name=ex["building_name"],
                 plan_resolution=plan.get("resolution"), lat=n["lat"], lon=n["lon"],
                 shaft_id=n.get("shaft_id"), floor_level=fl.get("level"),
+                exit_zone=n.get("exit_zone", "outside"),
             ))
         for e in ex["nav_edges"]:
             if e["id"] in seen_edges:

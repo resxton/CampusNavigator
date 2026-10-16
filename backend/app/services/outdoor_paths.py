@@ -193,6 +193,8 @@ def compute_pair(
 class RecomputeSummary:
     computed: int = 0
     skipped: int = 0
+    # Внутренние пары (exit_zone='inside'): ORS для них не вызывается, расстояния — только вручную
+    manual_only: int = 0
     errors: list[dict] = None   # [{"from_node_id", "to_node_id", "error"}]
 
     def __post_init__(self) -> None:
@@ -200,23 +202,78 @@ class RecomputeSummary:
             self.errors = []
 
     def as_dict(self) -> dict:
-        return {"computed": self.computed, "skipped": self.skipped, "errors": self.errors}
+        return {"computed": self.computed, "skipped": self.skipped, "manual_only": self.manual_only,
+                "errors": self.errors}
 
 
-def gps_exit_pairs(db: Session) -> list[tuple[NavNode, NavNode]]:
-    """Все пары exit-узлов с GPS на РАЗНЫХ планах (как рёбра в routing.build_graph), по возрастанию id."""
-    exits = (
-        db.query(NavNode)
-        .filter(NavNode.node_type == "exit", NavNode.lat.isnot(None), NavNode.lon.isnot(None))
-        .order_by(NavNode.id)
-        .all()
-    )
+ZONE_OUTSIDE = "outside"
+ZONE_INSIDE = "inside"
+MANUAL_ONLY_MESSAGE = "внутренние — только вручную"
+
+
+def exit_pairs(db: Session) -> list[tuple[NavNode, NavNode]]:
+    """
+    Все допустимые пары уличных переходов: exit-узлы одного класса (exit_zone) на РАЗНЫХ планах,
+    как рёбра в routing.build_graph (межклассовых пар нет), по возрастанию id. GPS не требуется.
+    """
+    exits = db.query(NavNode).filter(NavNode.node_type == "exit").order_by(NavNode.id).all()
     return [
         (exits[i], exits[j])
         for i in range(len(exits))
         for j in range(i + 1, len(exits))
-        if exits[i].plan_id != exits[j].plan_id
+        if exits[i].plan_id != exits[j].plan_id and exits[i].exit_zone == exits[j].exit_zone
     ]
+
+
+def has_gps(n: NavNode) -> bool:
+    return n.lat is not None and n.lon is not None
+
+
+def gps_exit_pairs(db: Session) -> list[tuple[NavNode, NavNode]]:
+    """Пары для расчёта через ORS: наружные ('outside') exit-узлы с GPS на разных планах."""
+    return [(a, b) for a, b in exit_pairs(db) if a.exit_zone == ZONE_OUTSIDE and has_gps(a) and has_gps(b)]
+
+
+def validate_manual_pair(db: Session, a_id: int, b_id: int) -> tuple[NavNode, NavNode]:
+    """Узлы ручной ссылки (a.id < b.id) или ValueError с текстом для 422/404 ('not found:' в начале — 404)."""
+    if a_id == b_id:
+        raise ValueError("узлы должны быть разными")
+    found = {n.id: n for n in db.query(NavNode).filter(NavNode.id.in_([a_id, b_id])).all()}
+    for i in (a_id, b_id):
+        if i not in found:
+            raise ValueError(f"not found: узел {i}")
+    a, b = sorted((found[a_id], found[b_id]), key=lambda n: n.id)
+    if a.node_type != "exit" or b.node_type != "exit":
+        raise ValueError("оба узла должны быть выходами (exit)")
+    if a.exit_zone != b.exit_zone:
+        raise ValueError("выходы разных классов (внутри/снаружи периметра) не соединяются")
+    if a.plan_id == b.plan_id:
+        raise ValueError("выходы должны быть на разных планах")
+    return a, b
+
+
+def upsert_manual_link(
+    db: Session, a_id: int, b_id: int, distance_m: float, duration_s: Optional[float] = None,
+    blocked: Optional[bool] = None,
+) -> tuple[OutdoorLink, bool]:
+    """Создать/обновить ручную ссылку (source='manual'); (ссылка, создана_ли). Коммит — на вызывающем."""
+    a, b = validate_manual_pair(db, a_id, b_id)
+    link = db.query(OutdoorLink).filter(OutdoorLink.from_node_id == a.id, OutdoorLink.to_node_id == b.id).one_or_none()
+    created = link is None
+    if created:
+        link = OutdoorLink(from_node_id=a.id, to_node_id=b.id)
+        db.add(link)
+    link.distance_m = distance_m
+    link.duration_s = duration_s
+    link.source = SOURCE_MANUAL
+    if blocked is not None:
+        link.blocked = blocked
+    elif created:
+        link.blocked = False
+    link.updated_at = datetime.now(timezone.utc)
+    bump_for_nodes(db, [a.id, b.id])
+    db.flush()
+    return link, created
 
 
 def recompute_all(
@@ -229,8 +286,9 @@ def recompute_all(
     """
     Посчитать (или пересчитать) уличные переходы через ORS и записать в outdoor_link.
 
-    pairs — ограничить заданными парами id узлов (порядок внутри пары не важен; пары, не
-    являющиеся парами GPS-выходов разных планов, считаются ошибкой). Ссылки с source='manual'
+    ORS считает только наружные пары (exit_zone='outside'); внутренние пропускаются (manual_only) —
+    их расстояния вводятся вручную. pairs — ограничить заданными парами id узлов (порядок внутри
+    пары не важен; пары, не являющиеся парами наружных GPS-выходов разных планов, — ошибка). Ссылки с source='manual'
     пропускаются, если не force. blocked существующей ссылки сохраняется. Каждая пара
     коммитится отдельно (с bump content_revision обеих структур), поэтому прерванный прогон
     не теряет уже посчитанное. OrsNotConfigured, если ключа нет.
@@ -239,8 +297,12 @@ def recompute_all(
     summary = RecomputeSummary()
 
     all_pairs = {(min(a.id, b.id), max(a.id, b.id)): (a, b) for a, b in gps_exit_pairs(db)}
+    inside_keys = {
+        (min(a.id, b.id), max(a.id, b.id)) for a, b in exit_pairs(db) if a.exit_zone == ZONE_INSIDE
+    }
     if pairs is None:
         wanted = sorted(all_pairs)
+        summary.manual_only = len(inside_keys)
     else:
         wanted = []
         for p in pairs:
@@ -248,10 +310,12 @@ def recompute_all(
             if key in all_pairs:
                 if key not in wanted:
                     wanted.append(key)
+            elif key in inside_keys:
+                summary.manual_only += 1
             else:
                 summary.errors.append({
                     "from_node_id": key[0], "to_node_id": key[1],
-                    "error": "не пара выходов с GPS на разных планах",
+                    "error": "не пара наружных выходов с GPS на разных планах",
                 })
 
     existing = {(l.from_node_id, l.to_node_id): l for l in db.query(OutdoorLink).all()}
@@ -345,41 +409,49 @@ def _norm(name: Optional[str]) -> str:
     return (name or "").strip().casefold()
 
 
-def match_new_nodes(
-    saved: list[SavedLink], new_exits: list[tuple[int, Optional[str], float, float]]
-) -> dict[int, int]:
+def match_points(
+    old: dict[int, tuple], new_exits: list[tuple]
+) -> dict[int, object]:
     """
-    old node id → new node id для концов сохранённых ссылок. new_exits — [(id, name, lat, lon)]
-    новых exit-узлов с GPS. Сначала тот же выход по имени в радиусе MOVED_SAME_NAME_M (ближайший),
-    затем по месту (SAME_POINT_M) при смене имени; новый узел достаётся одному старому.
+    old: id → (name, lat, lon) старых exit-узлов; new_exits: [(key, name, lat, lon)] новых.
+    Возвращает old id → key. Сначала тот же выход по имени в радиусе MOVED_SAME_NAME_M (ближайший),
+    затем по месту (SAME_POINT_M) при смене имени; узлы без GPS сопоставляются по непустому
+    одинаковому имени (только с такими же без GPS). Новый узел достаётся одному старому.
     """
-    old: dict[int, tuple] = {}
-    for s in saved:
-        old.update(s.own_keys)
-    pairs = []   # (dist, priority, old_id, new_id)
+    pairs = []   # (priority, dist, old_id, key)
     for oid, (oname, olat, olon) in sorted(old.items()):
-        if olat is None or olon is None:
-            continue
-        for nid, nname, nlat, nlon in new_exits:
+        for key, nname, nlat, nlon in new_exits:
+            same_name = bool(_norm(oname)) and _norm(oname) == _norm(nname)
+            if olat is None or olon is None or nlat is None or nlon is None:
+                if same_name and (olat is None) == (nlat is None):
+                    pairs.append((0, 0.0, oid, key))
+                continue
             d = haversine_m(olat, olon, nlat, nlon)
-            if _norm(oname) and _norm(oname) == _norm(nname) and d <= MOVED_SAME_NAME_M:
-                pairs.append((0, d, oid, nid))
+            if same_name and d <= MOVED_SAME_NAME_M:
+                pairs.append((0, d, oid, key))
             elif d <= SAME_POINT_M:
-                pairs.append((1, d, oid, nid))
-    mapping: dict[int, int] = {}
-    used: set[int] = set()
-    for _, _, oid, nid in sorted(pairs):
-        if oid not in mapping and nid not in used:
-            mapping[oid] = nid
-            used.add(nid)
+                pairs.append((1, d, oid, key))
+    mapping: dict[int, object] = {}
+    used: set = set()
+    for _, _, oid, key in sorted(pairs, key=lambda p: (p[0], p[1], p[2], str(p[3]))):
+        if oid not in mapping and key not in used:
+            mapping[oid] = key
+            used.add(key)
     return mapping
 
 
-def restore_links(
-    db: Session, saved: list[SavedLink], new_exits: list[tuple[int, Optional[str], float, float]]
-) -> tuple[int, int]:
-    """Пересоздать ссылки на новых узлах. Возвращает (восстановлено, потеряно)."""
-    mapping = match_new_nodes(saved, new_exits)
+def match_new_nodes(
+    saved: list[SavedLink], new_exits: list[tuple[int, Optional[str], float, float]]
+) -> dict[int, int]:
+    """old node id → new node id для концов сохранённых ссылок (см. match_points)."""
+    old: dict[int, tuple] = {}
+    for s in saved:
+        old.update(s.own_keys)
+    return match_points(old, new_exits)
+
+
+def restore_links(db: Session, saved: list[SavedLink], mapping: dict[int, int]) -> tuple[int, int]:
+    """Пересоздать ссылки на новых узлах по mapping (старый id → новый id). Возвращает (восстановлено, потеряно)."""
     restored = lost = 0
     taken: set[tuple[int, int]] = set()
     for s in saved:
@@ -399,3 +471,24 @@ def restore_links(
         ))
         restored += 1
     return restored, lost
+
+
+def drop_cross_zone_links(db: Session, node_ids: Iterable[int]) -> int:
+    """Удалить ссылки узлов, у которых после правки концы стали разных классов/не-выходами."""
+    from sqlalchemy.orm import aliased
+
+    ids = set(node_ids)
+    if not ids:
+        return 0
+    a, b = aliased(NavNode), aliased(NavNode)
+    bad = [
+        l for l in (
+            db.query(OutdoorLink).join(a, OutdoorLink.from_node_id == a.id).join(b, OutdoorLink.to_node_id == b.id)
+            .filter(OutdoorLink.from_node_id.in_(ids) | OutdoorLink.to_node_id.in_(ids))
+            .filter((a.exit_zone != b.exit_zone) | (a.node_type != "exit") | (b.node_type != "exit"))
+            .all()
+        )
+    ]
+    for l in bad:
+        db.delete(l)
+    return len(bad)

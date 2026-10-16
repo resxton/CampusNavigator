@@ -50,9 +50,11 @@ class Structure:
         self.outdoor_links: list[dict] = []
         self._node_pos: dict[int, tuple[float, float]] = {}
 
-    def node(self, nid, floor, x, y, ntype="corridor", name=None, lat=None, lon=None, shaft=None):
+    def node(self, nid, floor, x, y, ntype="corridor", name=None, lat=None, lon=None, shaft=None, zone=None):
         self.nodes.append(dict(id=nid, plan_id=self.plan_base + floor, x=float(x), y=float(y),
                                name=name, node_type=ntype, lat=lat, lon=lon))
+        if zone is not None:   # additive: absent in the pre-zone corpus (means 'outside')
+            self.nodes[-1]["exit_zone"] = zone
         if shaft is not None:
             self.nodes[-1]["shaft_id"] = shaft
         self._node_pos[nid] = (float(x), float(y))
@@ -186,6 +188,62 @@ def build_outdoor_link_cases(exits):
         return [(s, ((1002, 2002), dict(distance_m=40.0, path=path_13[:2]))) for s in (e1, e2)]
     e1, e2, e3 = world(same_building)
     case("outdoor_link_same_building_keeps_penalty", [e1, e2], ref("object", 101), ref("object", 201))
+
+
+def build_outdoor_zone_cases():
+    """outdoor_zone_*: exits have a class (exit_zone: outside | inside); outdoor edges only join
+    exits of the same class. NOT mirrored to iOS yet."""
+    def ex(sid, building, base, zone, lat, lon):
+        s = Structure(sid, f"Корпус {sid}", building)
+        s.node(base + 1, 0, 0, 0, "room", "R")
+        s.node(base + 2, 0, 100, 0, "exit", "Выход", lat=lat, lon=lon, zone=zone)
+        s.edge(base + 1, base + 2, distance=10)
+        s.obj(sid * 100 + 1, 0, "R", [base + 1])
+        return s
+
+    # outside pair by an ORS link
+    a = ex(1, "Здание 1", 1000, "outside", 55.7650, 37.6850)
+    b = ex(2, "Здание 2", 2000, "outside", 55.7660, 37.6870)
+    path = [dict(lat=55.7650, lon=37.6850), dict(lat=55.7655, lon=37.6860), dict(lat=55.7660, lon=37.6870)]
+    for s in (a, b):
+        s.link(1002, 2002, distance_m=420.0, duration_s=300.0, path=path)
+    case("outdoor_zone_outside_pair_by_ors_link", [a, b], ref("object", 101), ref("object", 201))
+
+    # inside pair by a manual link; no GPS needed
+    a = ex(1, "Здание 1", 1000, "inside", None, None)
+    b = ex(2, "Здание 1", 2000, "inside", None, None)
+    for s in (a, b):
+        s.link(1002, 2002, distance_m=35.0)
+    case("outdoor_zone_inside_pair_manual_link_no_gps", [a, b], ref("object", 101), ref("object", 201))
+
+    # inside pair without a link: Haversine fallback (+ same-building penalty); without GPS: no edge
+    a = ex(1, "Здание 1", 1000, "inside", 55.7650, 37.6850)
+    b = ex(2, "Здание 1", 2000, "inside", 55.7651, 37.6851)
+    case("outdoor_zone_inside_pair_without_link_falls_back", [a, b], ref("object", 101), ref("object", 201))
+    a = ex(1, "Здание 1", 1000, "inside", None, None)
+    b = ex(2, "Здание 1", 2000, "inside", None, None)
+    case("outdoor_zone_inside_pair_without_link_or_gps_no_route", [a, b], ref("object", 101), ref("object", 201))
+
+    # cross-class pair: no edge and no fallback, even with a link record for it
+    a = ex(1, "Здание 1", 1000, "inside", 55.7650, 37.6850)
+    b = ex(2, "Здание 1", 2000, "outside", 55.7651, 37.6851)
+    case("outdoor_zone_cross_class_no_route", [a, b], ref("object", 101), ref("object", 201))
+    a = ex(1, "Здание 1", 1000, "inside", 55.7650, 37.6850)
+    b = ex(2, "Здание 1", 2000, "outside", 55.7651, 37.6851)
+    for s in (a, b):
+        s.link(1002, 2002, distance_m=10.0)
+    case("outdoor_zone_cross_class_link_is_ignored", [a, b], ref("object", 101), ref("object", 201))
+
+    # cross-class exits + an indoor passage in the same building: the route goes inside
+    pa = Structure(1, "Корпус 1", "Здание 1")
+    pa.node(1, 0, 0, 0, "room", "A"); pa.node(2, 0, 100, 0, "passage", "П")
+    pa.node(3, 0, 100, 100, "exit", "Выход", lat=55.7650, lon=37.6850, zone="inside")
+    pa.edge(1, 2, distance=10); pa.edge(1, 3, distance=10); pa.obj(101, 0, "A", [1])
+    pb = Structure(2, "Корпус 2", "Здание 1")
+    pb.node(11, 0, 0, 0, "passage", "П"); pb.node(12, 0, 100, 0, "room", "B")
+    pb.node(13, 0, 100, 100, "exit", "Выход", lat=55.7650, lon=37.68501, zone="outside")
+    pb.edge(11, 12, distance=10); pb.edge(13, 12, distance=10); pb.obj(201, 0, "B", [12])
+    case("outdoor_zone_cross_class_goes_through_passage", [pa, pb], ref("object", 101), ref("object", 201))
 
 
 def build_hand_cases():
@@ -550,6 +608,7 @@ def main():
     build_random_cases()
     build_rounding_cases()
     build_shaft_cases()
+    build_outdoor_zone_cases()
     build_random_cases(30, use_shafts=True, prefix="random_shaft")
     names = [c["name"] for c in CASES]
     assert len(names) == len(set(names)), "duplicate case names"

@@ -76,6 +76,8 @@ class _Node:
     # Шахта (stairs/elevator) и числовой уровень этажа (Floor.level); None — старые данные
     shaft_id: Optional[int] = None
     floor_level: Optional[float] = None
+    # Класс выхода: 'outside' (на улицу) | 'inside' (дворовый); уличные рёбра — только в пределах класса
+    exit_zone: str = "outside"
 
 
 @dataclass
@@ -178,6 +180,7 @@ def _load_graph(
             lon=nav_node.lon,
             shaft_id=nav_node.shaft_id,
             floor_level=floor_level,
+            exit_zone=nav_node.exit_zone or "outside",
         )
         for (nav_node, floor_id, floor_name, floor_sort_order, structure_name, building_name,
              plan_resolution, floor_level) in rows
@@ -255,6 +258,7 @@ def build_graph(
 
     outdoor_links: посчитанные пешеходные переходы между exit-узлами. Пара с ссылкой: blocked →
     ребра нет, иначе стоимость = distance_m; пара без ссылки → прямая (Haversine), как раньше.
+    Уличные рёбра только между выходами одного exit_zone на разных планах (см. ниже).
     """
     nodes: dict[int, _Node] = {n.id: n for n in node_list}
 
@@ -316,20 +320,21 @@ def build_graph(
         (min(l.from_node_id, l.to_node_id), max(l.from_node_id, l.to_node_id)): l
         for l in (outdoor_links or [])
     }
-    exit_nodes = [nodes[nid] for nid in sorted(nodes)
-                  if nodes[nid].node_type == "exit"
-                  and nodes[nid].lat is not None and nodes[nid].lon is not None]
+    # Выходы двух классов (exit_zone) никогда не соединяются между собой: из внутреннего двора на
+    # улицу идут через здание (внутренние рёбра/переходы). Пара с ссылкой берёт её (GPS не нужен);
+    # без ссылки — прямая по GPS, если координаты есть у обоих.
+    exit_nodes = [nodes[nid] for nid in sorted(nodes) if nodes[nid].node_type == "exit"]
     for i in range(len(exit_nodes)):
         for j in range(i + 1, len(exit_nodes)):
             a, b = exit_nodes[i], exit_nodes[j]
-            if a.plan_id == b.plan_id:
+            if a.plan_id == b.plan_id or a.exit_zone != b.exit_zone:
                 continue
             link = links_by_pair.get((min(a.id, b.id), max(a.id, b.id)))
             if link is not None and link.blocked:
                 continue
             if link is not None:
                 cost = link.distance_m
-            else:
+            elif None not in (a.lat, a.lon, b.lat, b.lon):
                 # Haversine distance in metres
                 lat1, lon1 = math.radians(a.lat), math.radians(a.lon)
                 lat2, lon2 = math.radians(b.lat), math.radians(b.lon)
@@ -337,6 +342,8 @@ def build_graph(
                 ha = math.sin(dlat / 2) ** 2 + math.cos(lat1) * \
                     math.cos(lat2) * math.sin(dlon / 2) ** 2
                 cost = 6_371_000 * 2 * math.asin(math.sqrt(ha))
+            else:
+                continue
             if a.building_name == b.building_name:
                 cost += SAME_BUILDING_OUTDOOR_PENALTY
             adjacency[a.id].append((b.id, cost))

@@ -149,6 +149,8 @@ class OfflineNavNodeOut(BaseModel):
     lon: Optional[float] = None
     # Шахта (stairs/elevator); None — связь по имени. Старые клиенты поле игнорируют.
     shaft_id: Optional[int] = None
+    # Класс выхода (exit): 'outside' | 'inside'; уличные переходы только внутри одного класса
+    exit_zone: str = "outside"
 
 
 class OfflineNavEdgeOut(BaseModel):

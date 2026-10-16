@@ -241,3 +241,37 @@ def test_match_renamed_exit_at_same_place_and_drops_far_ones():
     saved = [_saved({1: ("Старое", 55.0, 37.0)}), _saved({2: ("Дальний", 56.0, 37.0)})]
     new = [(10, "Новое", 55.0, 37.0), (11, "Дальний", 56.1, 37.0)]
     assert op.match_new_nodes(saved, new) == {1: 10}
+
+
+# ── классы выходов: чистое ядро ──────────────────────────────────────────────
+
+def _zone_world(za, zb, links=(), gps=True):
+    a = _exit_struct(1, "Здание 1", 55.7650 if gps else None, 37.6850 if gps else None, 1000)
+    b = _exit_struct(2, "Здание 2", 55.7660 if gps else None, 37.6870 if gps else None, 2000)
+    a.nodes[1]["exit_zone"], b.nodes[1]["exit_zone"] = za, zb
+    for kw in links:
+        for s in (a, b):
+            s.link(1002, 2002, **kw)
+    return [a.export(), b.export()]
+
+
+def test_nodes_without_exit_zone_behave_as_outside():
+    assert _route(_world()).total_distance == pytest.approx(20 + _straight(), abs=0.1)
+
+
+def test_cross_class_pair_has_no_edge_and_no_fallback_even_with_a_link():
+    for links in ((), (dict(distance_m=10.0),)):
+        with pytest.raises(ValueError, match="No route"):
+            _route(_zone_world("inside", "outside", links))
+
+
+def test_inside_pair_uses_manual_link_without_gps_and_falls_back_with_gps():
+    assert _route(_zone_world("inside", "inside", [dict(distance_m=35.0)], gps=False)).total_distance == 55.0
+    assert _route(_zone_world("inside", "inside", gps=True)).total_distance == pytest.approx(20 + _straight(), abs=0.1)
+    with pytest.raises(ValueError, match="No route"):
+        _route(_zone_world("inside", "inside", gps=False))
+
+
+def test_inside_blocked_link_removes_the_edge():
+    with pytest.raises(ValueError, match="No route"):
+        _route(_zone_world("inside", "inside", [dict(distance_m=35.0, blocked=True)]))

@@ -650,6 +650,7 @@ def export_offline_bundle(
         OfflineNavNodeOut(
             id=n.id, plan_id=n.plan_id, x=n.x, y=n.y, name=n.name,
             node_type=n.node_type, lat=n.lat, lon=n.lon, shaft_id=n.shaft_id,
+            exit_zone=n.exit_zone,
         )
         for n in nav_nodes
     ]
@@ -719,6 +720,7 @@ def export_offline_bundle(
                 OfflineNavNodeOut(
                     id=n.id, plan_id=n.plan_id, x=n.x, y=n.y, name=n.name,
                     node_type=n.node_type, lat=n.lat, lon=n.lon, shaft_id=n.shaft_id,
+            exit_zone=n.exit_zone,
                 )
                 for n, _ in ext.values()
             ]

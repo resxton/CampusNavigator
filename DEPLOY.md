@@ -69,7 +69,7 @@ MINIO_ROOT_PASSWORD=$(openssl rand -base64 32)
 JWT_SECRET_KEY=$(openssl rand -hex 32)
 
 # Необязательно: ключ OpenRouteService для расчёта уличных переходов (backend/README.md, «Уличные переходы»).
-# Без него POST /admin/outdoor-links/recompute отвечает 503; уже посчитанные переходы работают и без ключа.
+# Считает только наружные пары (внутренние — вручную). Без него POST /admin/outdoor-links/recompute отвечает 503; уже посчитанные переходы работают и без ключа.
 ORS_API_KEY=<ключ из кабинета openrouteservice.org>
 ```
 

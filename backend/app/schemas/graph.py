@@ -7,7 +7,7 @@ string assigned by the editor. The server assigns real DB ids and returns them
 in the response so the editor can synchronise its state.
 """
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -24,6 +24,8 @@ class NavNodeIn(BaseModel):
     lon: Optional[float] = None
     # Шахта для stairs/elevator (необязательно; та же структура и kind == node_type)
     shaft_id: Optional[int] = None
+    # exit: 'outside' | 'inside'. Не передано — класс переносится со старого узла (по имени+GPS)
+    exit_zone: Optional[Literal["outside", "inside"]] = None
 
 
 class NavEdgeIn(BaseModel):
@@ -86,6 +88,7 @@ class NavNodeOut(BaseModel):
     lat: Optional[float] = None
     lon: Optional[float] = None
     shaft_id: Optional[int] = None
+    exit_zone: str = "outside"
 
 
 class NavEdgeOut(BaseModel):

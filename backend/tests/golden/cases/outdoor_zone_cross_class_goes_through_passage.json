@@ -1,0 +1,235 @@
+{
+ "name": "outdoor_zone_cross_class_goes_through_passage",
+ "exports": [
+  {
+   "version": "synthetic",
+   "structure_id": 1,
+   "structure_name": "Корпус 1",
+   "building_name": "Здание 1",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 10,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 10,
+      "floor_id": 10,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 1,
+     "plan_id": 10,
+     "x": 0.0,
+     "y": 0.0,
+     "name": "A",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 2,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 0.0,
+     "name": "П",
+     "node_type": "passage",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 3,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 100.0,
+     "name": "Выход",
+     "node_type": "exit",
+     "lat": 55.765,
+     "lon": 37.685,
+     "exit_zone": "inside"
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 100001,
+     "from_node_id": 1,
+     "to_node_id": 2,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100002,
+     "from_node_id": 1,
+     "to_node_id": 3,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 101,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "A",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "version": "synthetic",
+   "structure_id": 2,
+   "structure_name": "Корпус 2",
+   "building_name": "Здание 1",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 20,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 20,
+      "floor_id": 20,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 11,
+     "plan_id": 20,
+     "x": 0.0,
+     "y": 0.0,
+     "name": "П",
+     "node_type": "passage",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 12,
+     "plan_id": 20,
+     "x": 100.0,
+     "y": 0.0,
+     "name": "B",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 13,
+     "plan_id": 20,
+     "x": 100.0,
+     "y": 100.0,
+     "name": "Выход",
+     "node_type": "exit",
+     "lat": 55.765,
+     "lon": 37.68501,
+     "exit_zone": "outside"
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 200001,
+     "from_node_id": 11,
+     "to_node_id": 12,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200002,
+     "from_node_id": 13,
+     "to_node_id": 12,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 201,
+     "plan_id": 20,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "B",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      12
+     ]
+    }
+   ]
+  }
+ ],
+ "query": {
+  "from": {
+   "kind": "object",
+   "id": 101
+  },
+  "to": {
+   "kind": "object",
+   "id": 201
+  }
+ },
+ "avoid_stairs": false,
+ "expected_route": {
+  "total_distance": 25.0,
+  "steps": [
+   {
+    "step": 1,
+    "direction": "straight",
+    "instruction": "Выйдите из A",
+    "plan_id": 10,
+    "node_id": 1,
+    "distance_m": 10.0
+   },
+   {
+    "step": 2,
+    "direction": "passage",
+    "instruction": "Перейдите через переход в Корпус 2",
+    "plan_id": 10,
+    "node_id": 2,
+    "distance_m": 5.0
+   },
+   {
+    "step": 3,
+    "direction": "passage",
+    "instruction": "Вы перешли в Корпус 2",
+    "plan_id": 20,
+    "node_id": 11,
+    "distance_m": 10.0
+   },
+   {
+    "step": 4,
+    "direction": "destination",
+    "instruction": "Войдите в B",
+    "plan_id": 20,
+    "node_id": 12,
+    "distance_m": 0.0
+   }
+  ],
+  "segment_plan_ids": [
+   10,
+   20
+  ]
+ }
+}
