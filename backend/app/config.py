@@ -46,6 +46,11 @@ class Settings:
     # meant a session could die mid-trip with no way to silently renew it.
     jwt_access_token_expire_minutes: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", str(14 * 24 * 60)))
 
+    # OpenRouteService (пешеходные уличные переходы, services/outdoor_paths.py). Только из env;
+    # значение нигде не логируется и не попадает в репозиторий.
+    ors_api_key: str = os.getenv("ORS_API_KEY", "").strip()
+    ors_base_url: str = os.getenv("ORS_BASE_URL", "https://api.openrouteservice.org").rstrip("/")
+
     @classmethod
     def validate_minio(cls) -> None:
         if not cls.minio_access_key or not cls.minio_secret_key:

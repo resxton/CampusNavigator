@@ -47,6 +47,7 @@ class Structure:
         self.nodes: list[dict] = []
         self.edges: list[dict] = []
         self.objects: list[dict] = []
+        self.outdoor_links: list[dict] = []
         self._node_pos: dict[int, tuple[float, float]] = {}
 
     def node(self, nid, floor, x, y, ntype="corridor", name=None, lat=None, lon=None, shaft=None):
@@ -69,6 +70,11 @@ class Structure:
                                  object_type_name="Помещение", name=name, description=None,
                                  polygon_points=None, entry_node_ids=list(entries)))
 
+    def link(self, a, b, distance_m, path=None, blocked=False, duration_s=None):
+        """Outdoor link (offline-export `outdoor_links`); list it in the export of BOTH structures."""
+        self.outdoor_links.append(dict(from_node_id=min(a, b), to_node_id=max(a, b), distance_m=float(distance_m),
+                                       duration_s=duration_s, blocked=blocked, path=path))
+
     def export(self) -> dict:
         floors = []
         for i, fname in enumerate(self.floor_names):
@@ -78,9 +84,12 @@ class Structure:
                 resolution=10.0, image_pixel_width=1000.0, image_pixel_height=1000.0)))
             if self.levels is not None and self.levels[i] is not None:
                 floors[-1]["level"] = self.levels[i]
-        return dict(version="synthetic", structure_id=self.sid, structure_name=self.name,
-                    building_name=self.building, campus_name="Тест", floors=floors,
-                    nav_nodes=self.nodes, nav_edges=self.edges, objects=self.objects)
+        ex = dict(version="synthetic", structure_id=self.sid, structure_name=self.name,
+                  building_name=self.building, campus_name="Тест", floors=floors,
+                  nav_nodes=self.nodes, nav_edges=self.edges, objects=self.objects)
+        if self.outdoor_links:   # additive field: absent in the pre-outdoor corpus
+            ex["outdoor_links"] = self.outdoor_links
+        return ex
 
 
 def ref(kind, id_):
@@ -126,6 +135,57 @@ def two_floor_stairs_elevator():
     s.edge(11, 13); s.edge(12, 13); s.edge(13, 14)
     s.obj(101, 0, "Старт", [1]); s.obj(102, 1, "Цель", [14])
     return s
+
+
+def build_outdoor_link_cases(exits):
+    """outdoor_link_*: saved pedestrian walks (outdoor_link) replace the straight-line fallback.
+    NOT mirrored to iOS yet (the Swift port reads the links in a separate stage)."""
+    path_13 = [dict(lat=55.7650, lon=37.6850), dict(lat=55.7655, lon=37.6860), dict(lat=55.7660, lon=37.6870)]
+
+    def world(links_for):
+        e1 = exits(1, "Здание 1", 55.7650, 37.6850, 1000)
+        e2 = exits(2, "Здание 1", 55.7652, 37.6853, 2000)
+        e3 = exits(3, "Здание 2", 55.7660, 37.6870, 3000)
+        for s, args in links_for(e1, e2, e3):
+            s.link(*args[0], **args[1])
+        return e1, e2, e3
+
+    # walk much longer than the straight line, with a path; both structures list the link
+    def long_walk(e1, e2, e3):
+        return [(s, ((1002, 3002), dict(distance_m=500.0, duration_s=360.0, path=path_13))) for s in (e1, e3)]
+    e1, e2, e3 = world(long_walk)
+    case("outdoor_link_instead_of_haversine", [e1, e3], ref("object", 101), ref("object", 301))
+    case("outdoor_link_reverse_direction_reverses_path", [e1, e3], ref("object", 301), ref("object", 101))
+
+    # manual edit: shorter than the straight line, no path
+    def manual(e1, e2, e3):
+        return [(s, ((1002, 3002), dict(distance_m=120.0))) for s in (e1, e3)]
+    e1, e2, e3 = world(manual)
+    case("outdoor_link_manual_override", [e1, e3], ref("object", 101), ref("object", 301))
+
+    # blocked: no edge at all
+    def blocked(e1, e2, e3):
+        return [(s, ((1002, 3002), dict(distance_m=200.0, blocked=True))) for s in (e1, e3)]
+    e1, e2, e3 = world(blocked)
+    case("outdoor_link_blocked_no_route", [e1, e3], ref("object", 101), ref("object", 301))
+
+    # blocked direct pair, detour through the third structure (e1-e2 same building: penalty)
+    def blocked_detour(e1, e2, e3):
+        return [(s, ((1002, 3002), dict(distance_m=200.0, blocked=True))) for s in (e1, e3)]
+    e1, e2, e3 = world(blocked_detour)
+    case("outdoor_link_blocked_detour_via_third", [e1, e2, e3], ref("object", 101), ref("object", 301))
+
+    # a link for another pair only: this pair falls back to Haversine
+    def other_pair(e1, e2, e3):
+        return [(s, ((1002, 2002), dict(distance_m=60.0))) for s in (e1, e2)]
+    e1, e2, e3 = world(other_pair)
+    case("outdoor_link_missing_falls_back_to_haversine", [e1, e3], ref("object", 101), ref("object", 301))
+
+    # same building: the indoor-preference penalty is added on top of the walk
+    def same_building(e1, e2, e3):
+        return [(s, ((1002, 2002), dict(distance_m=40.0, path=path_13[:2]))) for s in (e1, e2)]
+    e1, e2, e3 = world(same_building)
+    case("outdoor_link_same_building_keeps_penalty", [e1, e2], ref("object", 101), ref("object", 201))
 
 
 def build_hand_cases():
@@ -186,6 +246,8 @@ def build_hand_cases():
     # Exit without GPS never gets an outdoor edge.
     nogps = exits(4, "Здание 3", None, None, 4000)
     case("outdoor_exit_without_gps_unreachable", [e1, nogps], ref("object", 101), ref("object", 401))
+
+    build_outdoor_link_cases(exits)
 
     # Same building: passage (5) beats outdoor (gps + 80 penalty).
     pa = Structure(1, "Корпус 1", "Здание 1")

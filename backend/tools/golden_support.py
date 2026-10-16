@@ -12,6 +12,17 @@ ERR_ENDPOINT = "endpoint_not_found"
 ERR_NO_ROUTE = "no_route"
 
 
+def collect_outdoor_links(exports: list[dict]) -> list[routing._OutdoorLinkData]:
+    """Outdoor links of all exports (a pair is listed by both structures; dedupe by node pair)."""
+    links: dict[tuple[int, int], routing._OutdoorLinkData] = {}
+    for ex in exports:
+        for l in ex.get("outdoor_links", []):
+            key = (min(l["from_node_id"], l["to_node_id"]), max(l["from_node_id"], l["to_node_id"]))
+            links.setdefault(key, routing._OutdoorLinkData(
+                l["from_node_id"], l["to_node_id"], l["distance_m"], l.get("blocked", False), l.get("path")))
+    return [links[k] for k in sorted(links)]
+
+
 def build(exports: list[dict]):
     """Merge offline exports into one graph, the way a client with several structures does."""
     nodes: list[routing._Node] = []
@@ -55,7 +66,7 @@ def build(exports: list[dict]):
         for o in ex["objects"]:
             entries[o["id"]] = o["entry_node_ids"]
 
-    return routing.build_graph(nodes, edges), plan_meta, entries
+    return routing.build_graph(nodes, edges, collect_outdoor_links(exports)), plan_meta, entries
 
 
 def route(exports: list[dict], *, from_node: Optional[int] = None, from_object: Optional[int] = None,
@@ -68,6 +79,7 @@ def route(exports: list[dict], *, from_node: Optional[int] = None, from_object: 
     return routing._compute_route_on_graph(
         adjacency, nodes, edge_costs, edge_waypoints, starts, ends,
         avoid_stairs=avoid_stairs,
+        outdoor_paths=routing.outdoor_path_map(collect_outdoor_links(exports)),
         plan_meta_fn=lambda ids: {i: plan_meta[i] for i in ids},
         from_object_id=from_object, to_object_id=to_object,
         from_node_id=from_node, to_node_id=to_node,
@@ -92,7 +104,8 @@ def expected_for(exports: list[dict], query: dict, avoid_stairs: bool) -> dict:
         "total_distance": r.total_distance,
         "steps": [
             {"step": s.step, "direction": s.direction, "instruction": s.instruction,
-             "plan_id": s.plan_id, "node_id": s.node_id, "distance_m": s.distance_m}
+             "plan_id": s.plan_id, "node_id": s.node_id, "distance_m": s.distance_m,
+             **({"outdoor_path": s.outdoor_path} if s.outdoor_path else {})}
             for s in r.steps
         ],
         "segment_plan_ids": [s.plan_id for s in r.segments],

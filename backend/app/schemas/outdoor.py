@@ -1,0 +1,54 @@
+"""Schemas for /admin/outdoor-links (пешеходные уличные переходы между выходами)."""
+
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class OutdoorLinkNodeOut(BaseModel):
+    node_id: int
+    node_name: Optional[str] = None
+    plan_id: int
+    structure_id: int
+    structure_name: str
+    building_name: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+
+
+class OutdoorLinkOut(BaseModel):
+    id: int
+    from_node: OutdoorLinkNodeOut
+    to_node: OutdoorLinkNodeOut
+    distance_m: float
+    duration_s: Optional[float] = None
+    # Прямая по GPS (Haversine) — для сравнения с пешеходным расстоянием
+    straight_distance_m: Optional[float] = None
+    source: str
+    blocked: bool
+    has_path: bool
+    updated_at: Optional[datetime] = None
+
+
+class OutdoorRecomputeIn(BaseModel):
+    force: bool = False
+    # Ограничить заданными парами id узлов; не задано — все пары выходов с GPS
+    pairs: Optional[list[tuple[int, int]]] = None
+
+
+class OutdoorRecomputeError(BaseModel):
+    from_node_id: int
+    to_node_id: int
+    error: str
+
+
+class OutdoorRecomputeOut(BaseModel):
+    computed: int
+    skipped: int
+    errors: list[OutdoorRecomputeError]
+
+
+class OutdoorLinkUpdate(BaseModel):
+    distance_m: Optional[float] = Field(default=None, gt=0)
+    blocked: Optional[bool] = None

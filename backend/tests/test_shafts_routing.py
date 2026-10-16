@@ -22,6 +22,11 @@ from tools.gen_routing_golden import (
 BACKEND = Path(__file__).resolve().parent.parent
 
 
+def _step_vars(step):
+    """Шаг без аддитивного поля outdoor_path (его нет в замороженном routing_v1)."""
+    return {k: v for k, v in vars(step).items() if k != "outdoor_path"}
+
+
 def _route(structures, frm=101, to=102, avoid_stairs=False):
     return gs.route([s.export() for s in structures], from_object=frm, to_object=to, avoid_stairs=avoid_stairs)
 
@@ -220,5 +225,5 @@ def test_new_router_equals_pre_shaft_router_without_shafts(seed):
                 assert got == want or (isinstance(got, str) and isinstance(want, str) and got.split(":")[0] == want.split(":")[0])
                 continue
             assert got.total_distance == want.total_distance
-            assert [vars(s) for s in got.steps] == [vars(s) for s in want.steps]
+            assert [_step_vars(s) for s in got.steps] == [_step_vars(s) for s in want.steps]
             assert [(s.plan_id, s.polyline) for s in got.segments] == [(s.plan_id, s.polyline) for s in want.segments]

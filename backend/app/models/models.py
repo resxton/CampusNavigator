@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import REAL, Boolean, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import REAL, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -233,6 +233,42 @@ class NavEdge(Base):
 
     __table_args__ = (
         UniqueConstraint("from_node_id", "to_node_id", name="uq_nav_edge_pair"),
+    )
+
+
+class OutdoorLink(Base):
+    """
+    Пешеходный переход по улице между двумя exit-узлами с GPS (разных планов). Пара
+    неупорядоченная и хранится нормализованно: from_node_id < to_node_id; path идёт от
+    from к to. source: 'ors' (посчитано OpenRouteService) | 'manual' (правка руками —
+    пересчёт её не трогает без force). blocked — переход закрыт, ребра в графе нет.
+    """
+
+    __tablename__ = "outdoor_link"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    from_node_id: Mapped[int] = mapped_column(
+        ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    to_node_id: Mapped[int] = mapped_column(
+        ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    distance_m: Mapped[float] = mapped_column(Float, nullable=False)
+    duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # [{"lat": ..., "lon": ...}, ...] от from к to
+    path: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    source: Mapped[str] = mapped_column(String(20), nullable=False, server_default="ors")
+    blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    from_node: Mapped["NavNode"] = relationship(foreign_keys=[from_node_id])
+    to_node: Mapped["NavNode"] = relationship(foreign_keys=[to_node_id])
+
+    __table_args__ = (
+        UniqueConstraint("from_node_id", "to_node_id", name="uq_outdoor_link_pair"),
+        CheckConstraint("from_node_id < to_node_id", name="ck_outdoor_link_ordered"),
     )
 
 

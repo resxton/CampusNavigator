@@ -146,14 +146,14 @@ def test_backup_predates_content_revision_or_has_it(legacy):
 def test_existing_db_is_stamped_not_recreated(migrated):
     assert migrated["action"] == "stamped"
     with migrated["engine"].connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
 
 
 def test_rows_are_unchanged_in_every_table(migrated):
     after = _counts(migrated["engine"])
     before = migrated["counts"]
     assert {t: after[t] for t in before} == before
-    assert set(after) - set(before) == {"shaft"}
+    assert set(after) - set(before) == {"shaft", "outdoor_link"}
 
 
 def test_second_run_is_idempotent(migrated):
@@ -254,7 +254,7 @@ def _reference_module():
 def _summary(r):
     return dict(
         total=r.total_distance,
-        steps=[vars(s) for s in r.steps],
+        steps=[{k: v for k, v in vars(s).items() if k != "outdoor_path"} for s in r.steps],
         segments=[(s.plan_id, s.floor_id, s.floor_name, s.polyline) for s in r.segments],
     )
 

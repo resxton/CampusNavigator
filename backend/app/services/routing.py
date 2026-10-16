@@ -22,7 +22,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, Plan, Structure
+from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, OutdoorLink, Plan, Structure
 from app.services.minio_service import effective_photo_url
 
 # Virtual cost assigned to a floor transition via stairs/elevator (metres equivalent)
@@ -37,6 +37,8 @@ PASSAGE_COST = 5.0
 # parts of one building is the less comfortable choice in practice. Cross-*building*
 # outdoor edges (ГУК ↔ УЛК) are deliberately NOT penalized — there's no indoor alternative
 # there, going outside is the only route.
+# Применяется и к пешеходным расстояниям из outdoor_link (это предпочтение «лучше пройти внутри»,
+# а не поправка на неточность прямой).
 SAME_BUILDING_OUTDOOR_PENALTY = 80.0
 
 # Direction values for mobile icons
@@ -98,6 +100,10 @@ class RouteStepData:
     # (ГУК ↔ УЛК, no indoor data for the gap — that's the one that should hand off to
     # an external maps app). See NavigatorViewModel.outdoorHandoff.
     building_name: str = ""
+    # Пешеходный путь по улице (outdoor_link) от этого выхода-шага к следующему выходу:
+    # [{"lat", "lon"}, ...]. Только у шага-выхода, после которого идёт уличный переход
+    # по посчитанной ссылке; иначе None.
+    outdoor_path: Optional[list[dict]] = None
 
 
 @dataclass
@@ -124,8 +130,16 @@ class RouteData:
 
 # ── Graph building ─────────────────────────────────────────────────────────────
 
+def _load_outdoor_links(db: Session) -> list["_OutdoorLinkData"]:
+    return [
+        _OutdoorLinkData(l.from_node_id, l.to_node_id, l.distance_m, l.blocked, l.path)
+        for l in db.query(OutdoorLink).order_by(OutdoorLink.id).all()
+    ]
+
+
 def _load_graph(
     db: Session,
+    outdoor_links: Optional[list["_OutdoorLinkData"]] = None,
 ) -> tuple[
     dict[int, list[tuple[int, float]]],   # adjacency
     dict[int, _Node],                      # nodes
@@ -134,6 +148,8 @@ def _load_graph(
     # edge_waypoints: (from_id, to_id) as stored → list of {x, y}; reversed on opposite traversal
     dict[tuple[int, int], list[dict]],
 ]:
+    if outdoor_links is None:
+        outdoor_links = _load_outdoor_links(db)
     rows = (
         db.query(NavNode, Floor.id, Floor.name, Floor.sort_order,
                  Structure.name, Building.name, Plan.resolution, Floor.level)
@@ -170,7 +186,7 @@ def _load_graph(
         _EdgeData(e.from_node_id, e.to_node_id, e.distance, e.weight, e.waypoints)
         for e in db.query(NavEdge).all()
     ]
-    return build_graph(node_list, edge_list)
+    return build_graph(node_list, edge_list, outdoor_links)
 
 
 @dataclass
@@ -180,6 +196,29 @@ class _EdgeData:
     distance: float
     weight: float
     waypoints: Optional[list[dict]] = None
+
+
+@dataclass
+class _OutdoorLinkData:
+    """Пешеходный переход между двумя exit-узлами (см. models.OutdoorLink); пара неупорядоченная."""
+    from_node_id: int
+    to_node_id: int
+    distance_m: float
+    blocked: bool = False
+    # [{"lat", "lon"}, ...] от from_node_id к to_node_id
+    path: Optional[list[dict]] = None
+
+
+def outdoor_path_map(links: Optional[list[_OutdoorLinkData]]) -> dict[tuple[int, int], tuple[float, list[dict]]]:
+    """(from_id, to_id) → (distance_m, path) в обе стороны; только не закрытые ссылки. Для _build_steps."""
+    result: dict[tuple[int, int], tuple[float, list[dict]]] = {}
+    for l in links or []:
+        if l.blocked:
+            continue
+        fwd = list(l.path) if l.path else []
+        result[(l.from_node_id, l.to_node_id)] = (l.distance_m, fwd)
+        result[(l.to_node_id, l.from_node_id)] = (l.distance_m, list(reversed(fwd)))
+    return result
 
 
 def vertical_groups(nodes: dict[int, _Node]) -> list[list[int]]:
@@ -204,13 +243,19 @@ def vertical_groups(nodes: dict[int, _Node]) -> list[list[int]]:
 def build_graph(
     node_list: list[_Node],
     edge_list: list[_EdgeData],
+    outdoor_links: Optional[list[_OutdoorLinkData]] = None,
 ) -> tuple[
     dict[int, list[tuple[int, float]]],
     dict[int, _Node],
     dict[tuple[int, int], float],
     dict[tuple[int, int], list[dict]],
 ]:
-    """Pure graph construction from plain data (no DB session). See _load_graph."""
+    """
+    Pure graph construction from plain data (no DB session). See _load_graph.
+
+    outdoor_links: посчитанные пешеходные переходы между exit-узлами. Пара с ссылкой: blocked →
+    ребра нет, иначе стоимость = distance_m; пара без ссылки → прямая (Haversine), как раньше.
+    """
     nodes: dict[int, _Node] = {n.id: n for n in node_list}
 
     adjacency: dict[int, list[tuple[int, float]]] = {nid: [] for nid in nodes}
@@ -267,6 +312,10 @@ def build_graph(
 
     # Cross-building outdoor edges: connect exit nodes across different structures
     # using GPS distance as edge cost
+    links_by_pair = {
+        (min(l.from_node_id, l.to_node_id), max(l.from_node_id, l.to_node_id)): l
+        for l in (outdoor_links or [])
+    }
     exit_nodes = [nodes[nid] for nid in sorted(nodes)
                   if nodes[nid].node_type == "exit"
                   and nodes[nid].lat is not None and nodes[nid].lon is not None]
@@ -275,14 +324,19 @@ def build_graph(
             a, b = exit_nodes[i], exit_nodes[j]
             if a.plan_id == b.plan_id:
                 continue
-            # Haversine distance in metres
-            lat1, lon1 = math.radians(a.lat), math.radians(a.lon)
-            lat2, lon2 = math.radians(b.lat), math.radians(b.lon)
-            dlat, dlon = lat2 - lat1, lon2 - lon1
-            ha = math.sin(dlat / 2) ** 2 + math.cos(lat1) * \
-                math.cos(lat2) * math.sin(dlon / 2) ** 2
-            gps_dist = 6_371_000 * 2 * math.asin(math.sqrt(ha))
-            cost = gps_dist
+            link = links_by_pair.get((min(a.id, b.id), max(a.id, b.id)))
+            if link is not None and link.blocked:
+                continue
+            if link is not None:
+                cost = link.distance_m
+            else:
+                # Haversine distance in metres
+                lat1, lon1 = math.radians(a.lat), math.radians(a.lon)
+                lat2, lon2 = math.radians(b.lat), math.radians(b.lon)
+                dlat, dlon = lat2 - lat1, lon2 - lon1
+                ha = math.sin(dlat / 2) ** 2 + math.cos(lat1) * \
+                    math.cos(lat2) * math.sin(dlon / 2) ** 2
+                cost = 6_371_000 * 2 * math.asin(math.sqrt(ha))
             if a.building_name == b.building_name:
                 cost += SAME_BUILDING_OUTDOOR_PENALTY
             adjacency[a.id].append((b.id, cost))
@@ -452,6 +506,7 @@ def _build_steps(
     path: list[int],
     nodes: dict[int, _Node],
     edge_costs: dict[tuple[int, int], float],
+    outdoor_paths: Optional[dict[tuple[int, int], tuple[float, list[dict]]]] = None,
 ) -> list[RouteStepData]:
     """
     Convert raw node path → collapsed, meaningful navigation steps.
@@ -729,15 +784,27 @@ def _build_steps(
                 instr = f"Войдите в здание через {name}" if name else "Войдите в здание"
             else:
                 instr = f"Выйдите на улицу через {name}" if name else "Выйдите на улицу"
+            step_dist = round(cost_forward, 1)
+            step_path = None
+            outdoor = None
+            if (outdoor_paths and next_node is not None and next_node.node_type == "exit"
+                    and next_node.plan_id != node.plan_id):
+                outdoor = outdoor_paths.get((node.id, next_node.id))
+            if outdoor is not None:
+                # Реальная длина прогулки (без штрафа «лучше внутри», он только в стоимости ребра)
+                step_dist = round(outdoor[0], 1)
+                step_path = outdoor[1] or None
+                instr += f" (~{round(outdoor[0])} м по улице)"
             result.append(RouteStepData(
                 step=step_num,
                 instruction=instr,
                 direction=DIR_EXIT,
-                distance_m=round(cost_forward, 1),
+                distance_m=step_dist,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
                 building_name=node.building_name,
+                outdoor_path=step_path,
             ))
             step_num += 1
             i += 1
@@ -820,11 +887,13 @@ def compute_route(
     starts = _resolve_endpoints(db, from_object_id, from_node_id, "from")
     ends   = _resolve_endpoints(db, to_object_id, to_node_id, "to")
 
-    adjacency, nodes, edge_costs, edge_waypoints = _load_graph(db)
+    outdoor_links = _load_outdoor_links(db)
+    adjacency, nodes, edge_costs, edge_waypoints = _load_graph(db, outdoor_links)
 
     return _compute_route_on_graph(
         adjacency, nodes, edge_costs, edge_waypoints, starts, ends,
         avoid_stairs=avoid_stairs,
+        outdoor_paths=outdoor_path_map(outdoor_links),
         plan_meta_fn=lambda plan_ids: _plan_meta(db, plan_ids),
         from_object_id=from_object_id, to_object_id=to_object_id,
         from_node_id=from_node_id, to_node_id=to_node_id,
@@ -841,6 +910,7 @@ def _compute_route_on_graph(
     *,
     avoid_stairs: bool,
     plan_meta_fn,
+    outdoor_paths: Optional[dict[tuple[int, int], tuple[float, list[dict]]]] = None,
     from_object_id: Optional[int] = None,
     to_object_id: Optional[int] = None,
     from_node_id: Optional[int] = None,
@@ -875,7 +945,7 @@ def _compute_route_on_graph(
             edge_costs.get((min(a, b), max(a, b)), 0.0) for a, b in zip(path, path[1:])
         )
 
-    steps = _build_steps(path, nodes, edge_costs)
+    steps = _build_steps(path, nodes, edge_costs, outdoor_paths)
 
     # Build plan segments (consecutive nodes on the same plan → one polyline)
     plan_ids = {nodes[nid].plan_id for nid in path}

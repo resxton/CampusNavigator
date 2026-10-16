@@ -10,6 +10,7 @@ from .models import (  # noqa: F401
     NavNode,
     NavEdge,
     ObjectEntryNode,
+    OutdoorLink,
     User,
     ScheduleClass,
 )

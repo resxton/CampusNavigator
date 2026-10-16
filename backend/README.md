@@ -47,7 +47,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Тесты с маркером `pg` (`tests/test_pg_integration.py`: миграции, шахты на данных бэкапа, эквивалентность маршрутов до/после, админ-API) идут только на **одноразовом** PostgreSQL и пропускаются, если его нет. Живую БД не трогаем:
+Тесты с маркером `pg` (`tests/test_pg_integration.py`, `tests/test_outdoor_pg.py`: миграции, шахты на данных бэкапа, эквивалентность маршрутов до/после, админ-API) идут только на **одноразовом** PostgreSQL и пропускаются, если его нет. Живую БД не трогаем:
 
 ```bash
 docker run -d --name vkrb-shafts-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16
@@ -55,7 +55,7 @@ VKRB_TEST_BACKUP=~/backups/vkrb/<дамп>.sql.gz pytest tests/test_pg_integrati
 docker rm -f vkrb-shafts-test-pg
 ```
 
-Корпус общих golden-кейсов пересобирается `python -m tools.gen_routing_golden`; зеркалирование в iOS-проект выключено по умолчанию (`--mirror-ios` включает). Кейсы `shaft_*` и `random_shaft_*` Swift-роутер пока не проходит.
+Корпус общих golden-кейсов пересобирается `python -m tools.gen_routing_golden`; зеркалирование в iOS-проект выключено по умолчанию (`--mirror-ios` включает). Кейсы `shaft_*`, `random_shaft_*` и `outdoor_link_*` Swift-роутер пока не проходит.
 
 ## Структура
 
@@ -152,6 +152,25 @@ alembic downgrade -1                              # откат на одну р�
 - Миграция `0003` создаёт шахту на каждую группу `(структура, тип, имя)` существующих узлов (в т. ч. из одного узла) и разбирает `floor.level` из названия этажа.
 - Админ-API: `GET /admin/shafts?structure_id=`, `POST /admin/shafts` (`structure_id, kind, name, node_ids?`), `PATCH /admin/shafts/{id}` (имя), `DELETE /admin/shafts/{id}` (узлы остаются с `shaft_id = NULL`); `PUT /admin/plans/{id}/graph` принимает `nav_nodes[].shaft_id` (шахта той же структуры и того же `kind`, иначе 422); `FloorCreate/FloorUpdate/FloorOut` содержат `level`. Любая правка бампит `content_revision`.
 - Офлайн-экспорт: `nav_nodes[].shaft_id` и `floors[].level` (аддитивно). Swift-порт роутера пока группирует по имени.
+
+### Уличные переходы
+
+Пешеходные переходы между выходами (`exit` с `lat/lon`) разных планов: расстояние, длительность и путь по улице. Считаются **один раз** через [OpenRouteService](https://openrouteservice.org) (профиль `foot-walking`), хранятся в таблице `outdoor_link`, правятся руками и уходят в офлайн-экспорт. Маршрутизатор берёт их вместо прямой по GPS (Haversine); пара без ссылки считается по прямой, как раньше.
+
+- Таблица `outdoor_link` (миграция `0004`): `from_node_id < to_node_id` (пара неупорядоченная, `CHECK` + `UNIQUE`), `distance_m`, `duration_s`, `path` (JSONB `[{lat, lon}, …]` от `from` к `to`), `source` (`ors` | `manual`), `blocked` (по умолчанию `false`), `updated_at`. Удаление узла каскадно удаляет ссылку.
+- Стоимость ребра = `distance_m`; для выходов **одного здания** добавляется штраф `SAME_BUILDING_OUTDOOR_PENALTY` (80 м, «лучше пройти внутри»). `blocked` — ребра нет совсем (на прямую не откатывается).
+- Шаг-выход, после которого идёт уличный переход, получает `outdoor_path` и реальную длину в `distance_m` (без штрафа), к инструкции добавляется «(~N м по улице)». `/mobile/route` и `/mobile/offline/export` (поле `outdoor_links`: ссылки, у которых хотя бы один конец — выход этой структуры) расширены аддитивно.
+- Любая правка бампит `content_revision` структур обоих концов, поэтому версия офлайн-пакета меняется.
+
+**Как посчитать.** Задать ключ (см. ниже), затем `POST /admin/outdoor-links/recompute` с телом `{"force": false, "pairs": [[узел_a, узел_b], …]}` (`pairs` необязателен — по умолчанию все пары GPS-выходов на разных планах). Ответ: `{computed, skipped, errors[]}`. Ссылки с `source=manual` пропускаются без `force`; `blocked` существующей ссылки пересчёт сохраняет. Запрос синхронный, запросы к ORS идут не чаще 30 в минуту (≈2 с на пару: 25 пар ≈ минута — следите за таймаутом nginx/клиента, при необходимости считайте пачками через `pairs`). Без ключа ответ `503 ORS_API_KEY не задан`.
+
+**Как править.** `GET /admin/outdoor-links` (имена узлов и структур, `distance_m`, `duration_s`, `straight_distance_m` для сравнения, `source`, `blocked`, `has_path`), `PATCH /admin/outdoor-links/{id}` (`{distance_m?, blocked?}` → `source=manual`; при смене расстояния `duration_s` обнуляется, `path` остаётся), `DELETE /admin/outdoor-links/{id}` (пара вернётся к прямой).
+
+**Откуда ключ.** Только из переменной окружения `ORS_API_KEY` (`app/config.py`); в репозиторий, логи и ответы API он не попадает, из текстов ошибок вырезается. В `docker-compose.yml` он пробрасывается из `.env` (в `.env.example` пустая заглушка `ORS_API_KEY=`). Для разового расчёта вне Docker: `export ORS_API_KEY="$(cat ~/.config/vkrb/ors_api_key)"`.
+
+**Лимиты ORS (бесплатный план).** Directions — 2000 запросов/сутки и 40/мин, Matrix — 500/сутки. Клиент использует Directions (1 запрос на пару), троттлит до 30/мин, на 429/5xx/сетевые сбои повторяет до 3 раз (учитывая `Retry-After`), таймаут 20 с. ORS «прилепляет» точку к ближайшей дороге/тропе (до 350 м) и не прибавляет этот отрезок к `distance`; выходы далеко от дорожной сети дают заниженную длину — проверяйте `straight_distance_m` и при необходимости правьте руками.
+
+**Правка графа плана.** `PUT /admin/plans/{id}/graph` пересоздаёт узлы (id меняются), поэтому ссылки снимаются до удаления и пересоздаются на новых выходах: выход считается тем же, если имя совпадает и он сдвинулся не более чем на 15 м, либо стоит на месте (≤2 м) под другим именем. Выход удалён, сдвинут дальше, потерял GPS или тип `exit` — его ссылки выбывают (пересчитайте их). Версия второго конца бампится.
 
 ## MinIO
 

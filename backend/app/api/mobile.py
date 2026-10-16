@@ -16,6 +16,7 @@ from app.models import (
     NavNode,
     Object,
     ObjectEntryNode,
+    OutdoorLink,
     Plan,
     Structure,
     User,
@@ -40,6 +41,7 @@ from app.schemas.mobile import (
     OfflineNavEdgeOut,
     OfflineNavNodeOut,
     OfflineObjectOut,
+    OfflineOutdoorLinkOut,
     OfflinePlanOut,
     OfflineVersionResponse,
     PlanSegment,
@@ -746,6 +748,23 @@ def export_offline_bundle(
         for o in objects
     ]
 
+    outdoor_links_out: list[OfflineOutdoorLinkOut] = []
+    exit_ids = [n.id for n in nav_nodes if n.node_type == "exit"]
+    if exit_ids:
+        links = (
+            db.query(OutdoorLink)
+            .filter(or_(OutdoorLink.from_node_id.in_(exit_ids), OutdoorLink.to_node_id.in_(exit_ids)))
+            .order_by(OutdoorLink.id)
+            .all()
+        )
+        outdoor_links_out = [
+            OfflineOutdoorLinkOut(
+                from_node_id=l.from_node_id, to_node_id=l.to_node_id, distance_m=l.distance_m,
+                duration_s=l.duration_s, blocked=l.blocked, path=l.path,
+            )
+            for l in links
+        ]
+
     return OfflineExportResponse(
         schema_version=OFFLINE_SCHEMA_VERSION,
         version=version,
@@ -762,6 +781,7 @@ def export_offline_bundle(
         objects=objects_out,
         cross_structure_edges=cross_edges_out,
         external_nav_nodes=external_nodes_out,
+        outdoor_links=outdoor_links_out,
     )
 
 
@@ -809,6 +829,7 @@ def build_route(
                 lat=s.lat,
                 lon=s.lon,
                 building_name=s.building_name,
+                outdoor_path=s.outdoor_path,
             )
             for s in route.steps
         ],

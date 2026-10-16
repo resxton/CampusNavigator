@@ -46,6 +46,7 @@ def test_corpus_case(path):
         assert got.instruction == want["instruction"], ctx
         assert got.plan_id == want["plan_id"], ctx
         assert got.node_id == want["node_id"], ctx
+        assert got.outdoor_path == want.get("outdoor_path"), ctx
         assert got.distance_m == pytest.approx(want["distance_m"], abs=0.05), ctx
     assert [s.plan_id for s in r.segments] == exp["segment_plan_ids"]
 

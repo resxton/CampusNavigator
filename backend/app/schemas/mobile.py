@@ -185,6 +185,16 @@ class OfflineCrossStructureEdgeOut(BaseModel):
     to_structure_id: int
 
 
+class OfflineOutdoorLinkOut(BaseModel):
+    """Пешеходный переход между двумя exit-узлами (from_node_id < to_node_id); path — от from к to."""
+    from_node_id: int
+    to_node_id: int
+    distance_m: float
+    duration_s: Optional[float] = None
+    blocked: bool = False
+    path: Optional[list[dict]] = None   # [{"lat", "lon"}, ...]
+
+
 class OfflineExportResponse(BaseModel):
     # Версия формата экспорта (не контента). Растёт только при несовместимых изменениях.
     schema_version: int = 1
@@ -204,6 +214,9 @@ class OfflineExportResponse(BaseModel):
     # у которых from_node в этой структуре — с возможно "висящим" to_node).
     cross_structure_edges: list[OfflineCrossStructureEdgeOut] = []
     external_nav_nodes: list[OfflineNavNodeOut] = []
+    # Уличные переходы, у которых хотя бы один конец — exit-узел этой структуры (второй конец
+    # может быть в другой структуре; клиент дедуплицирует пары между структурами).
+    outdoor_links: list[OfflineOutdoorLinkOut] = []
 
 
 class OfflineManifestImage(BaseModel):
@@ -253,6 +266,9 @@ class RouteStep(BaseModel):
     # (handled entirely in-app) apart from "outdoor jump between different buildings"
     # (no indoor data for the gap — hands off to an external maps app).
     building_name: str = ""
+    # У шага-выхода, после которого идёт уличный переход по посчитанной ссылке: путь по улице
+    # [{"lat", "lon"}, ...] к следующему выходу (для карты). Иначе отсутствует/null.
+    outdoor_path: Optional[list[dict]] = None
 
 
 class PlanSegment(BaseModel):

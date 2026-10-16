@@ -42,6 +42,7 @@ services:
       MINIO_BUCKET: plans
       MINIO_SECURE: "false"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production}
+      ORS_API_KEY: ${ORS_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
