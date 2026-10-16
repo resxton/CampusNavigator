@@ -21,11 +21,20 @@
 .ed-head__save { flex: none; margin-left: var(--space-1); }
 /* В шапке подписи кнопок не переносятся: при нехватке места сжимаются крошки, а не кнопки. */
 .ed-head .ui-btn { white-space: nowrap; flex: none; }
+/* Крошки — исключение из «кнопки не сжимаются»: при нехватке места сжимаются они (с многоточием),
+   раньше — ранние, последняя держится дольше. */
+.ed-head .bc__item { flex: 0 3 auto; min-width: 0; }
+.ed-head .bc__item--last { flex: 0 0.2 auto; }
+.ed-head .bc__item .pm { min-width: 0; max-width: 100%; }
+.ed-head .ui-btn.bc__crumb { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.ed-head .ui-btn.bc__crumb > span { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; }
+.ed-head .bc__name { flex: 0 1 auto; min-width: 0; }
 
-/* Вторичные действия: иконка + подпись; ниже 1440 остаётся иконка (подпись — в подсказке и aria-label). */
+/* Вторичные действия: иконка + подпись; ниже 1700 остаётся иконка (подпись — в подсказке и aria-label):
+   четыре подписанные кнопки выдавливали крошки. */
 .ed-act { position: relative; flex: none; }
 .ed-act .ui-badge { margin-left: var(--space-1); }
-@media (max-width: 1439px) {
+@media (max-width: 1699px) {
   .ed-act { padding: 0; width: var(--control-h); gap: 0; }
   .ed-act .ed-act__label { display: none; }
   .ed-act .ui-badge { position: absolute; top: -4px; right: -6px; margin: 0; min-height: 18px; padding: 0 5px; box-shadow: 0 0 0 2px var(--color-surface); }
