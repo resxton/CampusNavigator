@@ -15,6 +15,7 @@ import { CrossFloorPanel } from './components/CrossFloorPanel';
 import { OutdoorLinksPanel } from './components/OutdoorLinksPanel';
 import { RoutePreviewPanel } from './components/RoutePreviewPanel';
 import { NodeEditPanel } from './components/NodeEditPanel';
+import { DataCheckPanel } from './components/DataCheckPanel';
 import { ValidationPanel, countValidationIssues } from './components/ValidationPanel';
 import { Point } from './types';
 import {
@@ -48,6 +49,7 @@ function App() {
   const [showOutdoor, setShowOutdoor] = useState(false);
   const [showRoutePreview, setShowRoutePreview] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
+  const [dataCheck, setDataCheck] = useState<{ dirty: boolean } | null>(null);
   const [routeOverlay, setRouteOverlay] = useState<any>(null);
   const [editingNode, setEditingNode] = useState<Point | null>(null);
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -199,6 +201,7 @@ function App() {
         onToggleRoutePreview={() => setShowRoutePreview(v => !v)}
         onOpenCrossFloor={() => setShowCrossFloor(true)}
         onOpenOutdoor={() => setShowOutdoor(true)}
+        onOpenDataCheck={(dirty) => setDataCheck({ dirty })}
         onShowHints={revealHint}
       />
 
@@ -219,6 +222,7 @@ function App() {
             onClose={() => { setShowRoutePreview(false); setRouteOverlay(null); }}
           />
         )}
+        <DataCheckPanel open={dataCheck !== null} dirty={dataCheck?.dirty ?? false} onClose={() => setDataCheck(null)} />
         {showValidation && (
           <ValidationPanel
             onClose={() => setShowValidation(false)}

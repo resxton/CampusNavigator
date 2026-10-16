@@ -79,12 +79,14 @@ interface ControlsProps {
   onToggleRoutePreview: () => void;
   onOpenCrossFloor: () => void;
   onOpenOutdoor: () => void;
+  /** `dirty` — на плане есть несохранённые правки (диалогу нужно предупредить о переходе на другой этаж). */
+  onOpenDataCheck: (dirty: boolean) => void;
   onShowHints: () => void;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
   planId, breadcrumbs, issuesCount, showValidation, onToggleValidation,
-  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onOpenOutdoor, onShowHints,
+  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onOpenOutdoor, onOpenDataCheck, onShowHints,
 }) => {
   const {
     undo, redo, clear, autoConnectRoomsToCorridor, exportForServer, loadFromServer, historyIndex, history,
@@ -279,6 +281,7 @@ export const Controls: React.FC<ControlsProps> = ({
               </>
             )}
             {bp !== 'desktop' && <MenuItem icon={<IconRuler size={20} />} onSelect={onOpenOutdoor}>Уличные переходы</MenuItem>}
+            <MenuItem icon={<IconCheck size={20} />} onSelect={() => onOpenDataCheck(dirty)}>Проверка данных</MenuItem>
             <MenuItem icon={<IconLink size={20} />} onSelect={autoConnectRoomsToCorridor}>Соединить комнаты с коридором</MenuItem>
             <MenuItem icon={<IconInfo size={20} />} onSelect={() => setShowInfo(true)}>Сведения о плане</MenuItem>
             <MenuItem icon={<IconHelp size={20} />} onSelect={onShowHints}>Показать подсказки по управлению</MenuItem>

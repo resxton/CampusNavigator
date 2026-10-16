@@ -1,0 +1,41 @@
+/* Диалог «Проверка данных кампуса». Префикс классов: dc-. Только токены. */
+
+.dc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.dc-tile { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); min-width: 0; }
+.dc-tile dt { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-caption); line-height: var(--lh-snug); color: var(--color-text-secondary); }
+.dc-tile dd { margin: 0; font-size: var(--text-headline); font-weight: var(--fw-semibold); line-height: var(--lh-tight, 1.2); }
+.dc-tile--error { background: var(--color-danger-soft); }
+.dc-tile--error dt, .dc-tile--error dd { color: var(--color-danger-text); }
+.dc-tile--warning { background: var(--color-warning-soft); }
+.dc-tile--warning dt, .dc-tile--warning dd { color: var(--color-warning-text); }
+.dc-tile--info { background: var(--color-info-soft); }
+.dc-tile--info dt, .dc-tile--info dd { color: var(--color-info-text); }
+
+.dc-skeleton { display: flex; flex-direction: column; gap: var(--space-4); }
+.dc-skeleton__row { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+
+.dc-filters { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.dc-filters__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dc-filters__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+
+.dc-list { display: flex; flex-direction: column; gap: var(--space-5); }
+.dc-building { display: flex; flex-direction: column; gap: var(--space-2); }
+.dc-building__title { margin: 0; font-size: var(--text-title-s); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.dc-count { font-weight: var(--fw-regular); color: var(--color-text-secondary); }
+.dc-floor { display: flex; flex-direction: column; }
+.dc-floor__title { margin: var(--space-2) 0 0; font-size: var(--text-caption); font-weight: var(--fw-semibold); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+
+.dc-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dc-issue { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) 0; border-top: 1px solid var(--color-border); min-width: 0; }
+.dc-issue:first-child { border-top: 0; }
+.dc-issue__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.dc-issue__aff { font-size: var(--text-caption); color: var(--color-text-secondary); }
+.dc-issue__msg { margin: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.dc-issue__hint { margin: 0; color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.dc-issue__hint b { font-weight: var(--fw-semibold); color: var(--color-text-primary); }
+
+@media (max-width: 767px) {
+  .dc-filters__fields { grid-template-columns: 1fr; }
+  .dc-tiles { grid-template-columns: 1fr; gap: var(--space-2); }
+  .dc-tile { flex-direction: row-reverse; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-4); }
+}
