@@ -140,6 +140,7 @@ def test_recompute_creates_all_pairs_bumps_revisions_and_lists(env, ors):
     assert len(rows) == 3 and SECRET not in str(rows)
     row = next(x for x in rows if {x["from_node"]["structure_name"], x["to_node"]["structure_name"]} == {"S1", "S3"})
     assert row["source"] == "ors" and row["blocked"] is False and row["has_path"] is True
+    assert isinstance(row["path"], list) and len(row["path"]) >= 2 and set(row["path"][0]) == {"lat", "lon"}
     assert row["duration_s"] and row["straight_distance_m"] > 100
     assert row["from_node"]["node_id"] < row["to_node"]["node_id"]
     assert row["from_node"]["building_name"] and row["from_node"]["node_name"]

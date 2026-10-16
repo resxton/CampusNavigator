@@ -63,7 +63,7 @@ def _links_out(db: Session, links: list[OutdoorLink]) -> list[OutdoorLinkOut]:
             straight = round(outdoor_paths.haversine_m(a.lat, a.lon, b.lat, b.lon), 1)
         result.append(OutdoorLinkOut(
             id=l.id, from_node=a, to_node=b, distance_m=l.distance_m, duration_s=l.duration_s,
-            straight_distance_m=straight, source=l.source, blocked=l.blocked, has_path=bool(l.path),
+            straight_distance_m=straight, source=l.source, blocked=l.blocked, has_path=bool(l.path), path=l.path or None,
             updated_at=l.updated_at, zone=a.exit_zone,
             needs_manual=a.exit_zone == outdoor_paths.ZONE_INSIDE and l.source != outdoor_paths.SOURCE_MANUAL,
         ))

@@ -29,6 +29,8 @@ class OutdoorLinkOut(BaseModel):
     source: str
     blocked: bool
     has_path: bool
+    # Точки пути [{lat, lon}] от from_node к to_node (для схемы в редакторе); None — пути нет (ручная ссылка)
+    path: Optional[list[dict]] = None
     updated_at: Optional[datetime] = None
     # Класс пары ('outside' | 'inside') и «нужно задать вручную»: внутренняя пара, у которой нет
     # ручного значения (ORS для внутренних неверен)
