@@ -108,6 +108,14 @@ export const Controls: React.FC<ControlsProps> = ({
   );
   const dirty = currentSig !== savedSig;
 
+  // Закрытие/перезагрузка вкладки с несохранёнными правками: без этого смена масштаба оставила бы план «съехавшим»
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
   const [kind, setKind] = useState<SaveKind>('idle');
   const [op, setOp] = useState<OpKind>('save');
   const [message, setMessage] = useState('');
@@ -246,7 +254,10 @@ export const Controls: React.FC<ControlsProps> = ({
           variant="ghost"
           className="ed-head__back"
           iconLeft={<IconBack />}
-          onClick={() => { window.location.href = `?view=select&floor_id=${planId}`; }}
+          onClick={() => {
+            if (dirty && !window.confirm('Есть несохранённые изменения. Выйти без сохранения?')) return;
+            window.location.href = `?view=select&floor_id=${planId}`;
+          }}
           title="Вернуться к выбору этажа"
         >
           Назад

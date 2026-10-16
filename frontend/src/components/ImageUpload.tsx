@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { uploadPlanImage, patchPlanDimensions } from '../api';
+import { uploadPlanImage } from '../api';
 import { Alert, Button, Dialog, IconImage, IconTrash, IconUpload, NumberField, Section, Spinner } from '../ui';
 import './panels.css';
 
@@ -15,7 +15,6 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [sizeError, setSizeError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Черновики полей: пока в поле пусто или 0, холст и точки не трогаем (иначе всё схлопнется)
   const [draft, setDraft] = useState<{ w?: string; h?: string; r?: string }>({});
@@ -25,11 +24,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
     if (!raw.trim() || !Number.isFinite(n) || n <= 0) return;
     setPlanScale(key === 'w' ? n : realWidth, key === 'h' ? n : realHeight, key === 'r' ? n : resolution);
   };
-  const commit = (key: 'w' | 'h' | 'r') => {
-    setDraft(d => ({ ...d, [key]: undefined }));
-    const s = useEditorStore.getState();
-    patch({ real_width: s.realWidth, real_height: s.realHeight, resolution: s.resolution });
-  };
+  const commit = (key: 'w' | 'h' | 'r') => setDraft(d => ({ ...d, [key]: undefined }));
 
   // Reset file input when image is cleared from store
   useEffect(() => {
@@ -69,12 +64,6 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
     img.src = localUrl;
     // Reset input so the same file can be re-selected
     e.target.value = '';
-  };
-
-  const patch = (dims: { real_width: number; real_height: number; resolution: number }) => {
-    setSizeError(null);
-    patchPlanDimensions(planId, dims).catch((err: Error) =>
-      setSizeError(`Размеры не сохранились: ${err.message}. Они останутся в редакторе, но на сервере не обновятся.`));
   };
 
   const pickFile = () => fileInputRef.current?.click();
@@ -125,7 +114,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
           hint="Сколько пикселей соответствует одному метру. При изменении точки сдвигаются вместе с планом."
           onChange={(e) => typed('r', e.target.value)} onBlur={() => commit('r')} />
         <p className="pn-sum">Размер холста: <b>{Math.round(realWidth * resolution)} × {Math.round(realHeight * resolution)}</b> пикс.</p>
-        {sizeError && <Alert tone="danger" onClose={() => setSizeError(null)}>{sizeError}</Alert>}
+        <p className="pn-muted">Размеры и положение точек сохраняются вместе, кнопкой «Сохранить».</p>
       </Section>
 
       <Dialog
