@@ -170,3 +170,11 @@
 .pn-issue__hint b { font-weight: var(--fw-semibold); color: var(--color-text-primary); }
 .pn-ok { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; font-weight: var(--fw-medium); }
 .pn-ok > svg { flex: none; color: var(--color-success); margin-top: 1px; }
+
+/* Подсказка перехода: строки «название — где» вместо длинных чипов */
+.pn-peers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.pn-peer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3); width: 100%; min-height: var(--control-h); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
+.pn-peer:hover { background: var(--color-surface-sunken); }
+.pn-peer__name { font-weight: var(--fw-medium); white-space: nowrap; }
+.pn-peer__where { flex: 1 1 auto; color: var(--color-text-secondary); font-size: var(--text-caption); text-align: right; }
+@media (max-width: 767px) { .pn-peer { flex-direction: column; align-items: flex-start; gap: 2px; } .pn-peer__where { text-align: left; } }

@@ -3,6 +3,7 @@ import { ExitZone, Point } from '../types';
 import { findShaftByName, useEditorStore } from '../store/editorStore';
 import { createShaft, ShaftKind } from '../api';
 import { Alert, Badge, Button, Chip, Dialog, IconLink, IconPlus, IconTrash, NODE_TYPE_LABEL, NodeTypeIcon, SegmentedControl, Select, TextField } from '../ui';
+import { PassageLinkHints } from './PassageLinkHints';
 import './panels.css';
 
 interface Props {
@@ -22,7 +23,7 @@ const KIND_TEXT: Record<ShaftKind, { shaft: string; one: string }> = {
 const NAME_HINT: Record<string, string> = {
   stairs: 'Название видно в маршруте. Связь между этажами задаёт шахта (поле ниже), а не название.',
   elevator: 'Название видно в маршруте. Связь между этажами задаёт шахта (поле ниже), а не название.',
-  passage: 'Переходы с одинаковым названием на разных этажах автоматически связываются между собой.',
+  passage: 'Переходы с одинаковым названием (точно, с учётом регистра) в разных строениях или на разных этажах одного здания соединяются между собой.',
   exit: 'Например: «Главный вход». Название видно в поиске и в маршруте.',
   room: 'Например: «Аудитория 101». Название видно в поиске и в маршруте.',
 };
@@ -191,6 +192,14 @@ export function NodeEditPanel({ point, onClose }: Props) {
         onKeyDown={onEnter}
         hint={NAME_HINT[point.node_type] ?? 'Необязательно. Название видно в поиске и в маршруте.'}
       />
+
+      {point.node_type === 'passage' && (
+        <PassageLinkHints
+          name={name}
+          nodeId={/^[1-9]\d*$/.test(point.id) ? Number(point.id) : null}
+          onPick={setName}
+        />
+      )}
 
       {isShaftType && (
         <div className="pn-stack pn-stack--tight">
