@@ -4,19 +4,21 @@ Admin endpoints for the floor plan editor graph.
 GET /admin/plans/{plan_id}/graph  — load full plan state into the editor
 PUT /admin/plans/{plan_id}/graph  — save full plan state from the editor
 
-The PUT does a full replacement of nav_nodes/nav_edges for the given plan.
+The PUT saves nav_nodes/nav_edges as a DIFF against the stored plan: nodes keep their ids (the editor
+sends client_id = str(db id) for loaded nodes, a UUID for new ones), edges are matched by endpoint pair.
 Object polygon_points and nav_node_id are updated for each entry in
 `object_polygons`; objects not listed are left untouched.
 """
 
 import math
+import struct
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_db
-from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, Plan, Shaft, Structure
+from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, OutdoorLink, Plan, Shaft, Structure
 from app.schemas.graph import (
     CrossFloorEdgeIn,
     CrossFloorEdgeOut,
@@ -343,6 +345,19 @@ def _carry_shaft_ids(old_nodes: list, new_nodes: list) -> dict[str, int]:
     return result
 
 
+
+def _existing_id(client_id: str) -> int | None:
+    """Канонический десятичный client_id ('123', не '0123'/'+1'/' 1') → id узла; иначе None (UUID и т. п.)."""
+    if client_id.isascii() and client_id.isdigit() and str(int(client_id)) == client_id:
+        return int(client_id)
+    return None
+
+
+def _f4(v: float | None) -> float | None:
+    """lat/lon хранятся как float4: сравниваем после такого же округления."""
+    return None if v is None else struct.unpack("f", struct.pack("f", v))[0]
+
+
 @router.put("/plans/{plan_id}/graph", response_model=PlanGraphOut)
 def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(get_db)):
     plan = db.query(Plan).filter(Plan.id == plan_id).one_or_none()
@@ -377,86 +392,161 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
                 detail=f"Shaft {shaft.id} is {shaft.kind!r}, node {node_in.client_id!r} is {node_in.node_type!r}",
             )
 
-    # 2. Full replace of nav graph: delete existing nodes (edges cascade-delete).
-    # Cross-plan edges die with them, which also changes the OTHER end's export.
-    own_node_ids = [r[0] for r in db.query(NavNode.id).filter(NavNode.plan_id == plan_id).all()]
-    if own_node_ids:
-        neighbours = db.query(NavEdge.from_node_id, NavEdge.to_node_id).filter(
-            NavEdge.from_node_id.in_(own_node_ids) | NavEdge.to_node_id.in_(own_node_ids)
-        ).all()
-        own = set(own_node_ids)
-        bump_for_nodes(db, {n for pair in neighbours for n in pair if n not in own})
-    # Уличные переходы (outdoor_link) держатся за id узлов и каскадно удалились бы вместе с ними:
-    # снимаем их до удаления, пересоздаём на новых exit-узлах ниже (шаг 3b); второй конец ссылки
-    # лежит в другой структуре, id этого конца в её экспорте меняется — бампим и её.
-    saved_links = outdoor_paths.snapshot_links(db, own_node_ids)
-    # Выходы плана до пересоздания: сопоставляем с выходами из payload (имя + GPS), чтобы перенести
-    # exit_zone (если редактор его не прислал) и ссылки на новые id.
-    old_exits = {
-        n.id: (n.name, n.lat, n.lon, n.exit_zone)
-        for n in db.query(NavNode).filter(NavNode.plan_id == plan_id, NavNode.node_type == "exit").all()
+    # 1c. Ссылки по client_id проверяем до изменений (ответ 422 — граф не тронут)
+    all_cids = {n.client_id for n in payload.nav_nodes}
+    # GET отдаёт и межпланные рёбра (ручные межэтажные) с from-концом на этом плане, редактор присылает
+    # их обратно: ребро с концом-числовым id узла ДРУГОГО плана не принадлежит payload — пропускаем
+    # (оно остаётся в БД как есть), а не отвечаем 422.
+    foreign_cids: set[str] = set()
+    maybe_foreign = {
+        i for e in payload.nav_edges for c in (e.from_client_id, e.to_client_id)
+        if c not in all_cids and (i := _existing_id(c)) is not None
     }
-    exit_match = outdoor_paths.match_points(
-        {i: v[:3] for i, v in old_exits.items()},
-        [(n.client_id, n.name, n.lat, n.lon) for n in payload.nav_nodes if n.node_type == "exit"],
-    )
-    carried_zone = {cid: old_exits[oid][3] for oid, cid in exit_match.items()}
-    # Шахты лестниц/лифтов: редактор их не присылает (поле отсутствует) — переносим со старых узлов,
-    # иначе пересохранённый этаж потеряет связь с остальными этажами. Явный null = открепить.
-    carried_shaft = _carry_shaft_ids(
-        db.query(NavNode).filter(
-            NavNode.plan_id == plan_id, NavNode.node_type.in_(("stairs", "elevator")),
-            NavNode.shaft_id.isnot(None)).all(),
-        [n for n in payload.nav_nodes
-         if n.node_type in ("stairs", "elevator") and "shaft_id" not in n.model_fields_set],
-    )
-    bump_for_nodes(db, {
-        n for l in saved_links for n in (l.from_node_id, l.to_node_id) if n not in l.own_keys
-    })
-    db.query(NavNode).filter(NavNode.plan_id == plan_id).delete(synchronize_session=False)
-
-    # 3. Insert new nodes and build client_id → db_id mapping
-    node_coords: dict[int, tuple[float, float]] = {}  # db_id → (x, y) for distance calc
-    client_id_map: dict[str, int] = {}
-    for node_in in payload.nav_nodes:
-        node = NavNode(
-            plan_id=plan_id,
-            x=node_in.x,
-            y=node_in.y,
-            name=node_in.name,
-            node_type=node_in.node_type,
-            lat=node_in.lat,
-            lon=node_in.lon,
-            shaft_id=(node_in.shaft_id if "shaft_id" in node_in.model_fields_set
-                      else carried_shaft.get(node_in.client_id)),
-            exit_zone=(node_in.exit_zone if node_in.node_type == "exit" else None)
-            or carried_zone.get(node_in.client_id) or "outside",
-        )
-        db.add(node)
-        db.flush()
-        client_id_map[node_in.client_id] = node.id
-        node_coords[node.id] = (node_in.x, node_in.y)
-
-    # 3b. Restore outdoor links onto the recreated exit nodes (matched by name + GPS); links whose
-    # ends ended up in different classes (editor changed exit_zone) are dropped.
-    if saved_links:
-        outdoor_paths.restore_links(
-            db, saved_links, {oid: client_id_map[cid] for oid, cid in exit_match.items()}
-        )
-        db.flush()
-        outdoor_paths.drop_cross_zone_links(db, client_id_map.values())
-
-    # 4. Insert edges, resolving client_ids → db ids
-    seen_pairs: set[tuple[int, int]] = set()
+    if maybe_foreign:
+        foreign_cids = {str(r[0]) for r in db.query(NavNode.id).filter(
+            NavNode.id.in_(maybe_foreign), NavNode.plan_id != plan_id).all()}
     for edge_in in payload.nav_edges:
-        from_id = client_id_map.get(edge_in.from_client_id)
-        to_id = client_id_map.get(edge_in.to_client_id)
-        if from_id is None or to_id is None:
+        ends = (edge_in.from_client_id, edge_in.to_client_id)
+        if any(c in foreign_cids for c in ends) and all(c in all_cids or c in foreign_cids for c in ends):
+            continue
+        if edge_in.from_client_id not in all_cids or edge_in.to_client_id not in all_cids:
             raise HTTPException(
                 status_code=422,
                 detail=f"Edge references unknown client_id: "
                        f"{edge_in.from_client_id!r} → {edge_in.to_client_id!r}",
             )
+    for op in payload.object_polygons:
+        for client_id in op.nav_node_client_ids:
+            if client_id not in all_cids:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"nav_node_client_id {client_id!r} not found in this request's nodes",
+                )
+
+    # 2. Сохранение по разности. Идентичность узла — id: client_id, равный десятичному id СУЩЕСТВУЮЩЕГО
+    # узла ЭТОГО плана (и не повторяющийся в payload), означает «тот же узел» → UPDATE с сохранением id.
+    # Остальные (UUID, чужой/несуществующий/повторный числовой id) — новые узлы. Существующие узлы,
+    # которых нет в payload, удаляются (рёбра, входы объектов, outdoor_link и межэтажные рёбра — каскадом).
+    existing = {n.id: n for n in db.query(NavNode).filter(NavNode.plan_id == plan_id).all()}
+    matched: dict[int, int] = {}   # индекс узла в payload → id существующего узла
+    claimed: set[int] = set()
+    for i, node_in in enumerate(payload.nav_nodes):
+        nid = _existing_id(node_in.client_id)
+        if nid is not None and nid in existing and nid not in claimed:
+            matched[i] = nid
+            claimed.add(nid)
+    orphans = {nid: n for nid, n in existing.items() if nid not in claimed}
+    fresh = [(i, n) for i, n in enumerate(payload.nav_nodes) if i not in matched]
+
+    # Запасные эвристики (старые клиенты/скрипты без id): только «осиротевшие» старые узлы против
+    # несопоставленных узлов payload — перенос shaft_id, exit_zone и уличных ссылок по имени+GPS.
+    own_ids = set(existing)
+    saved_links = outdoor_paths.snapshot_links(db, orphans)
+    old_exits = {
+        nid: (n.name, n.lat, n.lon, n.exit_zone) for nid, n in orphans.items() if n.node_type == "exit"
+    }
+    exit_match = outdoor_paths.match_points(
+        {i: v[:3] for i, v in old_exits.items()},
+        [(n.client_id, n.name, n.lat, n.lon) for _, n in fresh if n.node_type == "exit"],
+    )
+    carried_zone = {cid: old_exits[oid][3] for oid, cid in exit_match.items()}
+    carried_shaft = _carry_shaft_ids(
+        [n for n in orphans.values() if n.node_type in ("stairs", "elevator") and n.shaft_id is not None],
+        [n for _, n in fresh if n.node_type in ("stairs", "elevator") and "shaft_id" not in n.model_fields_set],
+    )
+
+    # Что поменялось у сопоставленных узлов (нужно для bump соседей и проверки уличных ссылок)
+    changed: set[int] = set()
+    for i, nid in matched.items():
+        n_in, old = payload.nav_nodes[i], existing[nid]
+        if (n_in.x, n_in.y, n_in.name, n_in.node_type) != (old.x, old.y, old.name, old.node_type) \
+                or _f4(n_in.lat) != _f4(old.lat) or _f4(n_in.lon) != _f4(old.lon) \
+                or n_in.exit_zone not in (None, old.exit_zone) \
+                or ("shaft_id" in n_in.model_fields_set and n_in.shaft_id != old.shaft_id):
+            changed.add(nid)
+
+    # Соседи через межпланные рёбра и уличные ссылки: у них меняется экспорт, если узел удалён/изменён
+    touched = set(orphans) | changed
+    if touched:
+        neighbours = db.query(NavEdge.from_node_id, NavEdge.to_node_id).filter(
+            NavEdge.from_node_id.in_(touched) | NavEdge.to_node_id.in_(touched)
+        ).all()
+        links = db.query(OutdoorLink.from_node_id, OutdoorLink.to_node_id).filter(
+            OutdoorLink.from_node_id.in_(touched) | OutdoorLink.to_node_id.in_(touched)
+        ).all()
+        bump_for_nodes(db, {n for pair in (*neighbours, *links) for n in pair if n not in own_ids})
+
+    if orphans:
+        db.query(NavNode).filter(NavNode.id.in_(list(orphans))).delete(synchronize_session=False)
+        for n in orphans.values():
+            db.expunge(n)
+
+    # 3. UPDATE сопоставленных и INSERT новых узлов; client_id → db id
+    node_coords: dict[int, tuple[float, float]] = {}
+    client_id_map: dict[str, int] = {}
+    matched_cids: set[str] = set()
+    new_ids: list[int] = []
+    for i, node_in in enumerate(payload.nav_nodes):
+        nid = matched.get(i)
+        if nid is not None:
+            node = existing[nid]
+            node.x, node.y, node.name = node_in.x, node_in.y, node_in.name
+            node.lat, node.lon = node_in.lat, node_in.lon
+            if "shaft_id" in node_in.model_fields_set:
+                node.shaft_id = node_in.shaft_id
+            elif node_in.node_type not in ("stairs", "elevator") or node_in.node_type != node.node_type:
+                node.shaft_id = None
+            node.exit_zone = (
+                (node_in.exit_zone or node.exit_zone or "outside") if node_in.node_type == "exit" else "outside"
+            )
+            node.node_type = node_in.node_type
+            matched_cids.add(node_in.client_id)
+        else:
+            node = NavNode(
+                plan_id=plan_id,
+                x=node_in.x,
+                y=node_in.y,
+                name=node_in.name,
+                node_type=node_in.node_type,
+                lat=node_in.lat,
+                lon=node_in.lon,
+                shaft_id=(node_in.shaft_id if "shaft_id" in node_in.model_fields_set
+                          else carried_shaft.get(node_in.client_id)),
+                exit_zone=(node_in.exit_zone if node_in.node_type == "exit" else None)
+                or carried_zone.get(node_in.client_id) or "outside",
+            )
+            db.add(node)
+        db.flush()
+        if node_in.client_id not in matched_cids or nid is not None:
+            client_id_map[node_in.client_id] = node.id
+        node_coords[node.id] = (node_in.x, node_in.y)
+        if nid is None:
+            new_ids.append(node.id)
+
+    # 3b. Вернуть уличные ссылки осиротевших выходов на новые узлы; ссылки, концы которых оказались
+    # в разных классах (сменили exit_zone / перестали быть выходом), снимаются.
+    if saved_links:
+        outdoor_paths.restore_links(
+            db, saved_links, {oid: client_id_map[cid] for oid, cid in exit_match.items()}
+        )
+        db.flush()
+    outdoor_paths.drop_cross_zone_links(db, [*new_ids, *changed])
+
+    # 4. Рёбра по неупорядоченной паре концов: обновить / вставить / удалить. Рёбра на узлы других
+    # планов (ручные межэтажные) в payload не входят и остаются.
+    surviving = set(node_coords)
+    old_edges = {}
+    if surviving:
+        for e in db.query(NavEdge).filter(
+            NavEdge.from_node_id.in_(surviving), NavEdge.to_node_id.in_(surviving)
+        ).all():
+            old_edges[(e.from_node_id, e.to_node_id)] = e
+    seen_pairs: set[tuple[int, int]] = set()
+    for edge_in in payload.nav_edges:
+        if edge_in.from_client_id in foreign_cids or edge_in.to_client_id in foreign_cids:
+            continue
+        from_id = client_id_map[edge_in.from_client_id]
+        to_id = client_id_map[edge_in.to_client_id]
         pair = (min(from_id, to_id), max(from_id, to_id))
         if pair in seen_pairs:
             continue
@@ -472,15 +562,28 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             for i in range(len(path) - 1)
         )
 
-        db.add(NavEdge(
-            from_node_id=pair[0],
-            to_node_id=pair[1],
-            distance=dist,
-            weight=edge_in.weight,
-            waypoints=wps if wps else None,
-        ))
+        edge = old_edges.get(pair)
+        if edge is None:
+            db.add(NavEdge(
+                from_node_id=pair[0],
+                to_node_id=pair[1],
+                distance=dist,
+                weight=edge_in.weight,
+                waypoints=wps if wps else None,
+            ))
+        else:
+            edge.distance = dist
+            edge.weight = edge_in.weight
+            edge.waypoints = wps if wps else None
+    for pair, edge in old_edges.items():
+        if pair not in seen_pairs:
+            db.delete(edge)
 
-    # 5. Update polygon geometry and entry points for listed objects
+    # 5. Входы объектов: записи для узлов этого плана соответствуют ровно payload
+    if surviving:
+        db.query(ObjectEntryNode).filter(
+            ObjectEntryNode.nav_node_id.in_(surviving)
+        ).delete(synchronize_session=False)
     if payload.object_polygons:
         object_ids = [op.object_id for op in payload.object_polygons]
         objects_by_id = {
@@ -489,7 +592,6 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             .filter(Object.id.in_(object_ids), Object.plan_id == plan_id)
             .all()
         }
-        # Clear old entry nodes for affected objects in one shot
         db.query(ObjectEntryNode).filter(
             ObjectEntryNode.object_id.in_(object_ids)
         ).delete(synchronize_session=False)
@@ -506,12 +608,7 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             obj.polygon_points = op.polygon_points
             seen_entry: set[int] = set()
             for client_id in op.nav_node_client_ids:
-                db_node_id = client_id_map.get(client_id)
-                if db_node_id is None:
-                    raise HTTPException(
-                        status_code=422,
-                        detail=f"nav_node_client_id {client_id!r} not found in this request's nodes",
-                    )
+                db_node_id = client_id_map[client_id]
                 if db_node_id not in seen_entry:
                     db.add(ObjectEntryNode(object_id=obj.id, nav_node_id=db_node_id))
                     seen_entry.add(db_node_id)
@@ -523,8 +620,6 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
         q = q.filter(~Object.id.in_(listed_ids))
     q.delete(synchronize_session=False)
 
-    # Узлы пересоздаются заново, а у соседних структур могут быть межструктурные рёбра
-    # на старые узлы (они каскадно удалены) — бампим и текущую структуру.
     bump_for_plan(db, plan_id)
     db.commit()
     db.refresh(plan)
