@@ -70,6 +70,10 @@ export interface PlanGraphData {
   resolution: number;
   editor_settings: EditorSettings;
   image_url: string | null;
+  /** Версия графа на сервере; растёт только от сохранения графа. */
+  revision?: number;
+  updated_at?: string | null;
+  updated_by?: string | null;
   nav_nodes: Array<{
     id: number;
     x: number;
@@ -94,6 +98,8 @@ export interface PlanGraphData {
 
 // Request body: PUT /admin/plans/{id}/graph
 export interface SavePayload {
+  base_revision?: number | null;
+  force?: boolean;
   real_width: number;
   real_height: number;
   resolution: number;

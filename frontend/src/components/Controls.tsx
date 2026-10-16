@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { loadPlanGraph, savePlanGraph } from '../api';
+import { loadPlanGraph, savePlanGraph, getGraphConflict, GraphConflictInfo } from '../api';
+import { GraphConflictDialog } from './GraphConflictDialog';
 import {
   Badge, Button, Dialog, IconBack, IconButton, IconDownload, IconError, IconHelp, IconInfo,
   IconLayers, IconLink, IconRedo, IconRoute, IconRuler, IconSave, IconTrash, IconUndo, IconCheck,
@@ -123,16 +124,65 @@ export const Controls: React.FC<ControlsProps> = ({
     }
   };
 
+  const [conflict, setConflict] = useState<GraphConflictInfo | null>(null);
+
   const handleSave = async () => {
     setOp('save'); setKind('saving');
     try {
-      loadFromServer(await savePlanGraph(planId, exportForServer()));
+      const { graphRevision } = useEditorStore.getState();
+      loadFromServer(await savePlanGraph(planId, exportForServer(), { baseRevision: graphRevision }));
       setSavedSig(snapshot());
       setKind('idle');
     } catch (err) {
+      const c = getGraphConflict(err);
+      if (c) {
+        // Не ошибка: правки остаются в редакторе, дальше решает диалог.
+        setConflict(c);
+        setKind('idle');
+        return;
+      }
       setMessage((err as Error).message);
       setKind('error');
     }
+  };
+
+  /** Файл с тем, что ушло бы в PUT, плюс метаданные, чтобы правки можно было разобрать вручную. */
+  const downloadMyEdits = () => {
+    const st = useEditorStore.getState();
+    const now = new Date();
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}_${p2(now.getHours())}-${p2(now.getMinutes())}`;
+    const data = {
+      plan_id: planId,
+      title: st.floorName ?? null,
+      saved_at: now.toISOString(),
+      base_revision: st.graphRevision,
+      ...exportForServer(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `plan-${planId}-мои-правки-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const conflictReload = async () => {
+    loadFromServer(await loadPlanGraph(planId));
+    setSavedSig(snapshot());
+    setConflict(null);
+  };
+  const conflictDownloadAndReload = async () => {
+    downloadMyEdits();
+    await conflictReload();
+  };
+  const conflictOverwrite = async () => {
+    loadFromServer(await savePlanGraph(planId, exportForServer(), { force: true }));
+    setSavedSig(snapshot());
+    setConflict(null);
   };
 
   const handleClear = () => {
@@ -250,6 +300,14 @@ export const Controls: React.FC<ControlsProps> = ({
           Сохранить
         </Button>
       </div>
+
+      <GraphConflictDialog
+        conflict={conflict}
+        onDownloadAndReload={conflictDownloadAndReload}
+        onReload={conflictReload}
+        onOverwrite={conflictOverwrite}
+        onCancel={() => setConflict(null)}
+      />
 
       <Dialog
         open={showInfo}

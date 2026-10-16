@@ -62,6 +62,11 @@ interface EditorStore extends EditorState {
   /** Шахта удалена на сервере: отвязать от неё точки текущего плана (без записи в историю). */
   detachShaftLocally: (shaftId: number) => void;
 
+  /** Версия графа, известная редактору: обновляется только ответами GET/PUT графа. */
+  graphRevision: number | null;
+  graphUpdatedAt: string | null;
+  graphUpdatedBy: string | null;
+
   setMode: (mode: EditorMode) => void;
 
   // Points
@@ -528,6 +533,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   clear: () => set(createInitialState()),
 
+  graphRevision: null,
+  graphUpdatedAt: null,
+  graphUpdatedBy: null,
+
   loadFromServer: (data) => {
     const initial = createInitialState();
 
@@ -573,6 +582,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       resolution: data.resolution  ?? initial.resolution,
       settings:   data.editor_settings ?? initial.settings,
       image:      data.image_url,
+      graphRevision:  data.revision ?? null,
+      graphUpdatedAt: data.updated_at ?? null,
+      graphUpdatedBy: data.updated_by ?? null,
     });
     get().saveHistory();
     // Список шахт нужен диалогу точки, автопривязке и проверке; ошибки API не мешают работе.

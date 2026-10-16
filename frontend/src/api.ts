@@ -35,6 +35,42 @@ export async function login(email: string, password: string): Promise<void> {
   setToken(data.access_token);
 }
 
+/** Ошибка HTTP-запроса: status и разобранное поле detail из JSON-тела (если оно есть). */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: unknown;
+  constructor(message: string, status: number, detail: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function parseDetail(text: string): unknown {
+  try {
+    const body = JSON.parse(text) as { detail?: unknown } | null;
+    return body && typeof body === 'object' ? body.detail : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Тело 409 при сохранении графа поверх чужой версии. */
+export interface GraphConflictInfo {
+  code: 'graph_conflict';
+  message: string;
+  current_revision: number;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export function getGraphConflict(err: unknown): GraphConflictInfo | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const d = err.detail as Partial<GraphConflictInfo> | undefined;
+  return d && typeof d === 'object' && d.code === 'graph_conflict' ? (d as GraphConflictInfo) : null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
   const headers = new Headers(init?.headers);
@@ -46,7 +82,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
-    throw new Error(`${init?.method ?? 'GET'} ${path} → ${res.status}: ${text}`);
+    throw new ApiError(`${init?.method ?? 'GET'} ${path} → ${res.status}: ${text}`, res.status, parseDetail(text));
   }
   return res.json() as Promise<T>;
 }
@@ -67,11 +103,23 @@ export async function loadPlanGraph(planId: number): Promise<PlanGraphData> {
   return request<PlanGraphData>(`/admin/plans/${planId}/graph`);
 }
 
-export async function savePlanGraph(planId: number, payload: SavePayload): Promise<PlanGraphData> {
+export interface SaveGraphOptions {
+  /** Ревизия, на которой основаны правки; при расхождении с сервером придёт 409. */
+  baseRevision?: number | null;
+  /** Сохранить без проверки ревизии (перезаписать чужие правки). */
+  force?: boolean;
+}
+
+export async function savePlanGraph(planId: number, payload: SavePayload, opts: SaveGraphOptions = {}): Promise<PlanGraphData> {
+  const body: SavePayload = {
+    ...payload,
+    ...(opts.baseRevision != null ? { base_revision: opts.baseRevision } : {}),
+    ...(opts.force ? { force: true } : {}),
+  };
   const result = await request<PlanGraphData>(`/admin/plans/${planId}/graph`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
   window.dispatchEvent(new Event(GRAPH_SAVED_EVENT));
   return result;
