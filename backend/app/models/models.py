@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import REAL, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import REAL, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -86,6 +86,12 @@ class Plan(Base):
     real_height: Mapped[float | None] = mapped_column(Float, nullable=True)
     resolution: Mapped[float | None] = mapped_column(Float, nullable=True)  # px/m
     editor_settings: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+
+    # Оптимистичная блокировка сохранения графа (PUT /admin/plans/{id}/graph): растёт только от PUT графа
+    # и от привязки узлов к шахте; не путать с Structure.content_revision (офлайн-экспорт).
+    graph_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    graph_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    graph_updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

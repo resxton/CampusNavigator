@@ -95,6 +95,13 @@ def create_shaft(payload: ShaftCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Shaft with this name and kind already exists") from e
     for node in nodes:
         node.shaft_id = shaft.id
+    # правка узлов в обход PUT графа: редактор открытого плана должен увидеть конфликт, а не затереть шахту
+    affected_plans = {n.plan_id for n in nodes}
+    if affected_plans:
+        db.execute(
+            update(Plan).where(Plan.id.in_(affected_plans)).values(graph_revision=Plan.graph_revision + 1)
+            .execution_options(synchronize_session=False)
+        )
     bump_structure_revision(db, shaft.structure_id)
     db.commit()
     return _shafts_out(db, [shaft])[0]

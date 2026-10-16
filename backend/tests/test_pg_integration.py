@@ -146,7 +146,7 @@ def test_backup_predates_content_revision_or_has_it(legacy):
 def test_existing_db_is_stamped_not_recreated(migrated):
     assert migrated["action"] == "stamped"
     with migrated["engine"].connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
 
 
 def test_rows_are_unchanged_in_every_table(migrated):

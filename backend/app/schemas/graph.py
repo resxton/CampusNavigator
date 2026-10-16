@@ -63,6 +63,11 @@ class PlanGraphIn(BaseModel):
     resolution: Optional[float] = None
     editor_settings: Optional[dict[str, Any]] = None
 
+    # Оптимистичная блокировка: ревизия графа, на которой редактор основал правки.
+    # Не передана — проверки нет (старый клиент); force=True — сохранить поверх чужих правок.
+    base_revision: Optional[int] = None
+    force: bool = False
+
     nav_nodes: list[NavNodeIn] = []
     nav_edges: list[NavEdgeIn] = []
     object_polygons: list[ObjectPolygonIn] = []
@@ -121,6 +126,9 @@ class PlanGraphOut(BaseModel):
     resolution: Optional[float] = None
     editor_settings: Optional[dict[str, Any]] = None
     image_url: Optional[str] = None
+    revision: int = 0
+    updated_at: Optional[str] = None
+    updated_by: Optional[str] = None
 
     nav_nodes: list[NavNodeOut]
     nav_edges: list[NavEdgeOut]

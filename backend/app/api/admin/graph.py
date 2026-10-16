@@ -15,10 +15,13 @@ import struct
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_db
-from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, OutdoorLink, Plan, Shaft, Structure
+from app.models import (
+    Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, OutdoorLink, Plan, Shaft, Structure, User,
+)
 from app.schemas.graph import (
     CrossFloorEdgeIn,
     CrossFloorEdgeOut,
@@ -44,6 +47,25 @@ def _pixel_distance(x1: float, y1: float, x2: float, y2: float, resolution: floa
     if resolution and resolution > 0:
         return round(px / resolution, 3)
     return round(px, 3)
+
+
+def _display_name(user: User | None) -> str | None:
+    """«Имя Ф.» из first_name/last_name, иначе email, иначе None."""
+    if user is None:
+        return None
+    first, last = (user.first_name or "").strip(), (user.last_name or "").strip()
+    if first and last:
+        return f"{first} {last[0]}."
+    return first or last or user.email or None
+
+
+def _revision_meta(plan: Plan, db: Session) -> dict:
+    by = db.get(User, plan.graph_updated_by_id) if plan.graph_updated_by_id else None
+    return {
+        "revision": plan.graph_revision or 0,
+        "updated_at": plan.graph_updated_at.isoformat() if plan.graph_updated_at else None,
+        "updated_by": _display_name(by),
+    }
 
 
 def _build_graph_out(plan: Plan, db: Session) -> PlanGraphOut:
@@ -79,6 +101,7 @@ def _build_graph_out(plan: Plan, db: Session) -> PlanGraphOut:
         resolution=plan.resolution,
         editor_settings=plan.editor_settings,
         image_url=effective_photo_url(plan.photo_url, plan.minio_object_key),
+        **_revision_meta(plan, db),
         nav_nodes=[
             NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type, lat=n.lat, lon=n.lon,
                        shaft_id=n.shaft_id, exit_zone=n.exit_zone)
@@ -359,10 +382,23 @@ def _f4(v: float | None) -> float | None:
 
 
 @router.put("/plans/{plan_id}/graph", response_model=PlanGraphOut)
-def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(get_db)):
-    plan = db.query(Plan).filter(Plan.id == plan_id).one_or_none()
+def save_plan_graph(
+    plan_id: int, payload: PlanGraphIn, db: Session = Depends(get_db), admin=Depends(get_current_admin),
+):
+    # Блокировка строки плана: параллельные PUT выстраиваются в очередь, второй видит уже новую ревизию
+    plan = (
+        db.query(Plan).filter(Plan.id == plan_id).with_for_update().populate_existing().one_or_none()
+    )
     if not plan:
         raise HTTPException(status_code=404, detail="Plan not found")
+    if payload.base_revision is not None and not payload.force and payload.base_revision != plan.graph_revision:
+        raise HTTPException(status_code=409, detail={
+            "code": "graph_conflict",
+            "message": "План уже изменён другим пользователем",
+            "current_revision": plan.graph_revision,
+            "updated_at": _revision_meta(plan, db)["updated_at"],
+            "updated_by": _revision_meta(plan, db)["updated_by"],
+        })
 
     # 1. Update plan metadata (only fields that were explicitly provided)
     if payload.real_width is not None:
@@ -621,6 +657,10 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
     q.delete(synchronize_session=False)
 
     bump_for_plan(db, plan_id)
+    admin_id = getattr(admin, "id", None)
+    plan.graph_revision = (plan.graph_revision or 0) + 1
+    plan.graph_updated_at = func.now()
+    plan.graph_updated_by_id = admin_id if isinstance(admin_id, int) else None
     db.commit()
     db.refresh(plan)
     return _build_graph_out(plan, db)
