@@ -1,0 +1,8 @@
+/* Диалог «План уже изменён». Только токены дизайн-системы. */
+.gc { display: flex; flex-direction: column; gap: var(--space-4); }
+.gc__lead { margin: 0; font-size: var(--text-body); line-height: var(--lh-normal, 1.5); color: var(--color-text-primary); }
+.gc__opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.gc__opt { display: flex; flex-direction: column; gap: var(--space-1); }
+.gc__hint { margin: 0; font-size: var(--text-caption); line-height: var(--lh-snug); color: var(--color-text-secondary); }
+.gc__confirm { margin: 0; font-size: var(--text-body); line-height: var(--lh-normal, 1.5); color: var(--color-text-primary); }
+.gc__tech { display: block; margin-top: var(--space-2); font-size: var(--text-caption); color: var(--color-text-secondary); overflow-wrap: anywhere; }
