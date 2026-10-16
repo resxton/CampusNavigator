@@ -184,7 +184,7 @@ export const PolygonBindDialog: React.FC = () => {
       size="md"
       footer={
         <>
-          <Button onClick={handleCancel}>Отмена</Button>
+          <Button variant="ghost" onClick={handleCancel}>Отмена</Button>
           <Button variant="primary" onClick={handleConfirm} loading={loading}>
             {loading ? 'Сохраняем…' : 'Сохранить'}
           </Button>
@@ -247,8 +247,8 @@ export const PolygonBindDialog: React.FC = () => {
         placeholder="Например: лекционная аудитория на 120 мест"
       />
 
-      <div className="pn-stack pn-stack--tight">
-        <div className="pn-strong">Входы в помещение</div>
+      <div className="pn-block">
+        <h3 className="pn-label">Входы в помещение</h3>
         {entryNodeIds.length === 0 ? (
           <Alert tone="warning" title="Вход не выбран">
             Без входа маршрут до этого помещения построить не получится. Добавьте хотя бы одну точку входа.

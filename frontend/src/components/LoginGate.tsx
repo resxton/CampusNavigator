@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getToken, login } from '../api';
-import { Alert, Button, Card, TextField } from '../ui';
+import { Alert, Button, Card, IconRoute, TextField } from '../ui';
 import { describeLoginError } from './entryErrors';
 import './entry.css';
 
@@ -41,9 +41,13 @@ export function LoginGate({ children }: Props) {
 
   return (
     <main className="entry-page entry-page--center">
-      <Card className="entry-login" title="Вход в редактор планов">
+      <Card className="entry-login">
         <form className="entry-login__form" onSubmit={submit}>
-          <p className="entry-muted">Введите email и пароль администратора.</p>
+          <div className="entry-login__head">
+            <span className="entry-logo" aria-hidden="true"><IconRoute size={20} /></span>
+            <h1>Вход в редактор планов</h1>
+            <p className="entry-muted">Введите email и пароль администратора.</p>
+          </div>
           {error && <Alert tone="danger" title="Войти не получилось">{error}</Alert>}
           <TextField
             label="Email"

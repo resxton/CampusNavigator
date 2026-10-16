@@ -72,8 +72,8 @@ export function NodeEditPanel({ point, onClose }: Props) {
         size="sm"
         footer={
           <>
-            <Button data-autofocus onClick={() => setConfirmDelete(false)}>Не удалять</Button>
-            <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={remove}>Да, удалить точку</Button>
+            <Button variant="ghost" data-autofocus onClick={() => setConfirmDelete(false)}>Не удалять</Button>
+            <Button variant="danger" solid iconLeft={<IconTrash size={18} />} onClick={remove}>Да, удалить точку</Button>
           </>
         }
       >
@@ -92,14 +92,14 @@ export function NodeEditPanel({ point, onClose }: Props) {
       size="sm"
       footer={
         <>
-          <Button onClick={onClose}>Отмена</Button>
+          <Button variant="ghost" onClick={onClose}>Отмена</Button>
           <Button variant="primary" onClick={save} disabled={hasError}>Применить</Button>
         </>
       }
     >
       <div className="pn-row">
         <span className="pn-muted">Тип точки:</span>
-        <Badge tone="accent" icon={<NodeTypeIcon type={point.node_type} size={16} color="currentColor" />}>{typeLabel}</Badge>
+        <Badge tone="accent" icon={<NodeTypeIcon type={point.node_type} size={14} color="currentColor" />}>{typeLabel}</Badge>
       </div>
 
       <TextField
@@ -152,7 +152,7 @@ export function NodeEditPanel({ point, onClose }: Props) {
       )}
 
       <div className="pn-danger-zone">
-        <Button variant="secondary" iconLeft={<IconTrash size={20} />} onClick={() => setConfirmDelete(true)}>Удалить точку</Button>
+        <Button variant="danger" iconLeft={<IconTrash size={18} />} onClick={() => setConfirmDelete(true)}>Удалить точку</Button>
       </div>
     </Dialog>
   );

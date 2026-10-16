@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { uploadPlanImage, patchPlanDimensions } from '../api';
-import { Alert, Button, Card, Dialog, IconImage, IconTrash, IconUpload, NumberField, Spinner } from '../ui';
+import { Alert, Button, Dialog, IconImage, IconTrash, IconUpload, NumberField, Section, Spinner } from '../ui';
 import './panels.css';
 
 interface ImageUploadProps {
@@ -68,7 +68,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
 
   return (
     <div className="pn-inspector">
-      <Card title="Подложка плана">
+      <Section title="Подложка">
         <div className="pn-photo">
           <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" onChange={handleImageUpload}
             className="pn-file" tabIndex={-1} aria-hidden="true" />
@@ -76,49 +76,47 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
           {uploading ? (
             <div className="pn-photo__empty" role="status">
               <Spinner label="" />
-              <span className="pn-strong">Загружаем изображение…</span>
-              <span>Это может занять несколько секунд</span>
+              <span className="pn-photo__text"><b>Загружаем изображение…</b><span>Это может занять несколько секунд</span></span>
             </div>
           ) : image ? (
             <>
               <img className="pn-photo__thumb" src={image} alt="Подложка плана: загруженное изображение" />
               <div className="pn-photo__actions">
-                <Button iconLeft={<IconUpload size={20} />} onClick={pickFile}>Заменить</Button>
-                <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={() => setConfirmDelete(true)}>Удалить</Button>
+                <Button variant="subtle" iconLeft={<IconUpload size={18} />} onClick={pickFile}>Заменить</Button>
+                <Button variant="danger" iconLeft={<IconTrash size={18} />} onClick={() => setConfirmDelete(true)}>Удалить</Button>
               </div>
             </>
           ) : (
-            <div className="pn-photo__empty">
-              <IconImage size={32} />
-              <span>Подложка — это скан или фото плана, по которому вы расставляете точки.</span>
-              <Button variant="primary" iconLeft={<IconUpload size={20} />} onClick={pickFile}>Загрузить изображение</Button>
-              <span className="pn-muted">Форматы: PNG или JPG</span>
-            </div>
+            <>
+              <div className="pn-photo__empty">
+                <IconImage size={24} />
+                <span className="pn-photo__text"><b>Скан или фото плана</b><span>По нему расставляются точки. PNG или JPG.</span></span>
+              </div>
+              <Button variant="subtle" fullWidth iconLeft={<IconUpload size={18} />} onClick={pickFile}>Загрузить изображение</Button>
+            </>
           )}
 
           {uploadError && <Alert tone="danger" title="Ошибка загрузки" onClose={() => setUploadError(null)}>{uploadError}</Alert>}
         </div>
-      </Card>
+      </Section>
 
-      <Card title="Размер и масштаб плана">
-        <div className="pn-stack">
-          <p className="pn-lead">Укажите реальные размеры помещения — по ним считаются расстояния в маршрутах.</p>
-          <div className="pn-grid-2">
-            <NumberField label="Ширина" unit="м" min={1} value={realWidth}
-              onChange={(e) => setRealDimensions(Number(e.target.value), realHeight)}
-              onBlur={(e) => patch({ real_width: Number(e.target.value), real_height: realHeight, resolution })} />
-            <NumberField label="Высота" unit="м" min={1} value={realHeight}
-              onChange={(e) => setRealDimensions(realWidth, Number(e.target.value))}
-              onBlur={(e) => patch({ real_width: realWidth, real_height: Number(e.target.value), resolution })} />
-          </div>
-          <NumberField label="Точность плана" unit="пикс/м" min={1} value={resolution}
-            hint="Сколько пикселей на экране соответствует одному метру. Обычно менять не нужно."
-            onChange={(e) => setResolution(Number(e.target.value))}
-            onBlur={(e) => patch({ real_width: realWidth, real_height: realHeight, resolution: Number(e.target.value) })} />
-          <p className="pn-sum">Размер холста: {Math.round(realWidth * resolution)} × {Math.round(realHeight * resolution)} пикс.</p>
-          {sizeError && <Alert tone="danger" onClose={() => setSizeError(null)}>{sizeError}</Alert>}
+      <Section title="Размер и масштаб">
+        <p className="pn-muted">Реальные размеры помещения — по ним считаются расстояния в маршрутах.</p>
+        <div className="pn-grid-2">
+          <NumberField label="Ширина" unit="м" min={1} value={realWidth}
+            onChange={(e) => setRealDimensions(Number(e.target.value), realHeight)}
+            onBlur={(e) => patch({ real_width: Number(e.target.value), real_height: realHeight, resolution })} />
+          <NumberField label="Высота" unit="м" min={1} value={realHeight}
+            onChange={(e) => setRealDimensions(realWidth, Number(e.target.value))}
+            onBlur={(e) => patch({ real_width: realWidth, real_height: Number(e.target.value), resolution })} />
         </div>
-      </Card>
+        <NumberField label="Точность плана" unit="пикс/м" min={1} value={resolution}
+          hint="Сколько пикселей соответствует одному метру. Обычно менять не нужно."
+          onChange={(e) => setResolution(Number(e.target.value))}
+          onBlur={(e) => patch({ real_width: realWidth, real_height: realHeight, resolution: Number(e.target.value) })} />
+        <p className="pn-sum">Размер холста: <b>{Math.round(realWidth * resolution)} × {Math.round(realHeight * resolution)}</b> пикс.</p>
+        {sizeError && <Alert tone="danger" onClose={() => setSizeError(null)}>{sizeError}</Alert>}
+      </Section>
 
       <Dialog
         open={confirmDelete}
@@ -127,8 +125,8 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
         size="sm"
         footer={
           <>
-            <Button data-autofocus onClick={() => setConfirmDelete(false)}>Оставить</Button>
-            <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={() => { setImage(null); setConfirmDelete(false); }}>Да, удалить</Button>
+            <Button variant="ghost" data-autofocus onClick={() => setConfirmDelete(false)}>Оставить</Button>
+            <Button variant="danger" solid iconLeft={<IconTrash size={18} />} onClick={() => { setImage(null); setConfirmDelete(false); }}>Да, удалить</Button>
           </>
         }
       >

@@ -187,7 +187,7 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
           <Button variant="primary" iconLeft={<IconRoute size={20} />} onClick={check} disabled={!from || !to} loading={loading}>
             {loading ? 'Строим…' : 'Построить маршрут'}
           </Button>
-          {(result || from || to) && <Button onClick={clear}>Очистить</Button>}
+          {(result || from || to) && <Button variant="ghost" onClick={clear}>Очистить</Button>}
         </>
       }
     >
@@ -201,7 +201,7 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
       {result && (
         <div className="pn-stack pn-stack--tight" aria-live="polite">
           <div className="pn-summary">
-            <IconRoute size={28} />
+            <IconRoute size={24} />
             <div>
               <div className="pn-summary__big">{Math.round(result.total_distance)} м</div>
               <div>≈ {Math.max(1, Math.round(result.total_distance / 67))} мин пешком</div>
@@ -209,9 +209,9 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
           </div>
 
           {segForThisFloor ? (
-            <Badge tone="success" icon={<IconCheckCircle />}>Маршрут проходит по этому этажу</Badge>
+            <Badge tone="success" icon={<IconCheckCircle size={14} />}>Маршрут проходит по этому этажу</Badge>
           ) : (
-            <Badge icon={<IconInfo />}>На этом этаже маршрут не проходит</Badge>
+            <Badge icon={<IconInfo size={14} />}>На этом этаже маршрут не проходит</Badge>
           )}
           {otherFloors.length > 0 && (
             <p className="pn-muted">Также маршрут идёт по этажам: {otherFloors.map(s => s.floor_name).join(', ')}.</p>
@@ -219,7 +219,7 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
 
           {result.steps.length > 0 && (
             <>
-              <h3 className="pn-card-box__title">Пошаговый путь</h3>
+              <h3 className="pn-label">Пошаговый путь</h3>
               <ol className="pn-steps">
                 {result.steps.map((s, i) => {
                   const newFloor = i === 0 || result.steps[i - 1].plan_id !== s.plan_id;

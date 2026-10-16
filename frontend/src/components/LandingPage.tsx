@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { getPlansTree, createCampus, createBuilding, createStructure, createFloor } from '../api';
 import {
-  Alert, Badge, Button, Card, EmptyState, IconBack, IconChevronRight, IconLayers, IconPlus, IconRoute,
-  Skeleton, TextField,
+  Alert, Badge, Button, EmptyState, IconBack, IconChevronRight, IconLayers, IconPlus, IconRoute,
+  List, ListRow, Skeleton, TextField,
 } from '../ui';
 import { describeCreateError, describeLoadError } from './entryErrors';
 import './entry.css';
@@ -61,7 +61,7 @@ function AddRow({
 
   if (!open) {
     return (
-      <Button variant="secondary" fullWidth iconLeft={<IconPlus size={20} />} onClick={() => setOpen(true)}>
+      <Button className="entry-addbtn" variant="ghost" fullWidth iconLeft={<IconPlus size={18} />} onClick={() => setOpen(true)}>
         {title}
       </Button>
     );
@@ -102,37 +102,35 @@ function LevelColumn({
   add?: React.ReactNode;
 }) {
   return (
-    <Card className={`entry-col is-${state}`} title={title}>
+    <section className={`entry-col is-${state}`} aria-labelledby={`entry-col-${title}`}>
+      <h2 className="entry-col__title" id={`entry-col-${title}`}>
+        {title}
+        {!hint && items.length > 0 && <span className="entry-col__count">{items.length}</span>}
+      </h2>
       {hint ? (
         <p className="entry-col__hint">{hint}</p>
       ) : (
         <>
           {items.length === 0 ? (
-            <EmptyState icon={<IconLayers size={32} />} title={emptyTitle} description={emptyDesc} />
+            <EmptyState icon={<IconLayers size={24} />} title={emptyTitle} description={emptyDesc} />
           ) : (
-            <ul className="entry-list">
+            <List>
               {items.map(it => (
-                <li key={it.id}>
-                  <button
-                    type="button"
-                    className="entry-item"
-                    aria-pressed={it.id === selectedId}
-                    onClick={() => onSelect(it.id)}
-                  >
-                    <span className="entry-item__name">
-                      {it.name}
-                      {it.badge && <Badge tone="warning">{it.badge}</Badge>}
-                    </span>
-                    <span className="entry-item__go" aria-hidden="true"><IconChevronRight size={20} /></span>
-                  </button>
-                </li>
+                <ListRow
+                  key={it.id}
+                  title={it.name}
+                  meta={it.badge && <Badge tone="warning">{it.badge}</Badge>}
+                  selected={it.id === selectedId}
+                  chevron={title !== 'Этаж'}
+                  onClick={() => onSelect(it.id)}
+                />
               ))}
-            </ul>
+            </List>
           )}
           {add}
         </>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -255,13 +253,13 @@ export const LandingPage: React.FC = () => {
         </header>
 
         {loading && (
-          <div className="entry-loading" role="status" aria-label="Загрузка структуры…">
+          <div className="entry-loading entry-board" role="status" aria-label="Загрузка структуры…">
             {[0, 1, 2, 3].map(i => (
               <div key={i} className="entry-loading__col">
-                <Skeleton height={28} width="50%" />
-                <Skeleton height={56} radius={8} />
-                <Skeleton height={56} radius={8} />
-                <Skeleton height={56} radius={8} />
+                <Skeleton height={16} width="40%" />
+                <Skeleton height={36} radius={8} />
+                <Skeleton height={36} radius={8} />
+                <Skeleton height={36} radius={8} />
               </div>
             ))}
           </div>
@@ -279,40 +277,37 @@ export const LandingPage: React.FC = () => {
 
         {!loading && !error && (
           <>
-            <ol className="entry-steps" aria-label="Шаги выбора">
-              {steps.map((s, i) => {
-                const done = i < level;
-                const current = i === level;
-                const label = (
-                  <>
-                    <span className="entry-step__n">{i + 1}.</span>
-                    <span>{s.value ? `${s.name}: ${s.value}` : s.name}</span>
-                  </>
-                );
-                return (
-                  <li key={s.name}>
-                    {done ? (
-                      <button type="button" className="entry-step entry-step--done" onClick={() => goLevel(i)}
-                        aria-label={`${s.name}: ${s.value}. Изменить`}>
-                        {label}
-                      </button>
-                    ) : (
-                      <span className={`entry-step${current ? ' entry-step--current' : ''}`} aria-current={current ? 'step' : undefined}>
-                        {label}
-                      </span>
-                    )}
-                    {i < steps.length - 1 && <span className="entry-step__sep" aria-hidden="true"><IconChevronRight size={18} /></span>}
-                  </li>
-                );
-              })}
-            </ol>
+            <nav aria-label="Шаги выбора">
+              <ol className="entry-steps">
+                {steps.map((s, i) => {
+                  const done = i < level;
+                  const current = i === level;
+                  return (
+                    <li key={s.name} className="entry-step-item">
+                      {done ? (
+                        <button type="button" className="entry-step entry-step--done" onClick={() => goLevel(i)}
+                          aria-label={`${s.name}: ${s.value}. Изменить`}>
+                          {s.value}
+                        </button>
+                      ) : (
+                        <span className={`entry-step${current ? ' entry-step--current' : ''}`} aria-current={current ? 'step' : undefined}>
+                          {s.name}
+                        </span>
+                      )}
+                      {i < steps.length - 1 && <span className="entry-step__sep" aria-hidden="true"><IconChevronRight size={16} /></span>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
 
             {level > 0 && (
-              <Button className="entry-back" variant="secondary" iconLeft={<IconBack size={20} />} onClick={() => goLevel(level - 1)}>
+              <Button className="entry-back" variant="ghost" iconLeft={<IconBack size={18} />} onClick={() => goLevel(level - 1)}>
                 Назад
               </Button>
             )}
 
+            <div className="entry-board">
             <div className="entry-cols">
               <LevelColumn
                 title="Кампус"
@@ -406,6 +401,7 @@ export const LandingPage: React.FC = () => {
                 )}
               />
             </div>
+            </div>
 
             <div className="entry-open">
               <p className="entry-open__text">
@@ -413,8 +409,7 @@ export const LandingPage: React.FC = () => {
               </p>
               <Button
                 variant="primary"
-                size="lg"
-                iconLeft={<IconRoute size={22} />}
+                iconLeft={<IconRoute size={18} />}
                 disabled={!floorId}
                 onClick={() => { if (floorId) window.location.href = `?floor_id=${floorId}`; }}
               >

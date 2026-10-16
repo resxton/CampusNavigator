@@ -137,8 +137,8 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
         size="sm"
         footer={
           <>
-            <Button data-autofocus onClick={() => setDeleting(null)} disabled={deleteBusy}>Не удалять</Button>
-            <Button variant="danger" iconLeft={<IconTrash size={20} />} onClick={handleDelete} loading={deleteBusy}>Да, удалить связь</Button>
+            <Button variant="ghost" data-autofocus onClick={() => setDeleting(null)} disabled={deleteBusy}>Не удалять</Button>
+            <Button variant="danger" solid iconLeft={<IconTrash size={18} />} onClick={handleDelete} loading={deleteBusy}>Да, удалить связь</Button>
           </>
         }
       >
@@ -155,7 +155,7 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
   return (
     <Dialog key="main" open onClose={onClose} title="Связи между этажами" size="lg"
-      footer={<Button onClick={onClose}>Закрыть</Button>}>
+      footer={<Button variant="subtle" onClick={onClose}>Закрыть</Button>}>
       {error && (
         <Alert tone="danger" onClose={() => setError(null)}
           actions={loading ? undefined : <Button onClick={reload}>Повторить загрузку</Button>}>
@@ -163,8 +163,8 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </Alert>
       )}
 
-      <div className="pn-card-box">
-        <h3 className="pn-card-box__title">Новая связь</h3>
+      <section className="pn-stack pn-stack--tight" aria-labelledby="pn-cf-new">
+        <h3 id="pn-cf-new" className="pn-label">Новая связь</h3>
         <p className="pn-muted">Соедините лестницу, лифт или переход на одном этаже с таким же на другом. Маршрут сможет переходить между этажами.</p>
         <div className="pn-grid-2">
           <Select label="Откуда: этаж" value={fromPlanId} onChange={e => { setFromPlanId(Number(e.target.value) || ''); setFromNodeId(''); }}>
@@ -201,16 +201,16 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
         ) : null}
         <p className="pn-muted">В маршруте переход будет считаться как ≈ {effectiveCost} м.</p>
 
-        <div>
-          <Button variant="primary" iconLeft={<IconPlus size={20} />} onClick={handleCreate} disabled={!canCreate} loading={saving}>
+        <div className="pn-row">
+          <Button variant="primary" iconLeft={<IconPlus size={18} />} onClick={handleCreate} disabled={!canCreate} loading={saving}>
             {saving ? 'Создаём…' : 'Создать связь'}
           </Button>
           {!canCreate && !saving && <p className="pn-muted">Выберите точки на обоих этажах.</p>}
         </div>
-      </div>
+      </section>
 
-      <section className="pn-stack pn-stack--tight" aria-labelledby="pn-cf-explicit">
-        <h3 id="pn-cf-explicit" className="pn-card-box__title">Созданные вручную{loading ? '' : ` (${explicitEdges.length})`}</h3>
+      <section className="pn-block" aria-labelledby="pn-cf-explicit">
+        <h3 id="pn-cf-explicit" className="pn-label">Созданные вручную{loading ? '' : ` (${explicitEdges.length})`}</h3>
         {loading ? (
           <div className="pn-stack pn-stack--tight" role="status" aria-label="Загрузка">
             <Skeleton height={64} radius={8} /><Skeleton height={64} radius={8} />
@@ -230,7 +230,7 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
                   </div>
                   <div className="pn-edge__side">
                     <Badge>≈ {e.cost} м</Badge>
-                    <Button variant="ghost" iconLeft={<IconTrash size={20} />} onClick={() => setDeleting(e)}>Удалить</Button>
+                    <Button variant="danger" iconLeft={<IconTrash size={18} />} onClick={() => setDeleting(e)}>Удалить</Button>
                   </div>
                 </li>
               );
@@ -239,8 +239,8 @@ export const CrossFloorPanel: React.FC<{ onClose: () => void }> = ({ onClose }) 
         )}
       </section>
 
-      <section className="pn-stack pn-stack--tight" aria-labelledby="pn-cf-auto">
-        <h3 id="pn-cf-auto" className="pn-card-box__title">Созданные автоматически{loading ? '' : ` (${virtualEdges.length})`}</h3>
+      <section className="pn-block" aria-labelledby="pn-cf-auto">
+        <h3 id="pn-cf-auto" className="pn-label">Созданные автоматически{loading ? '' : ` (${virtualEdges.length})`}</h3>
         <p className="pn-muted">Лестницы и лифты с одинаковым названием на разных этажах связываются сами. Удалить такую связь нельзя — переименуйте точку на плане.</p>
         {!loading && virtualEdges.length === 0 && <p className="pn-muted">Автоматических связей нет.</p>}
         {virtualEdges.length > 0 && (

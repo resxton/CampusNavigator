@@ -145,22 +145,19 @@ function IssueGroup({ severity, issues, onFocus }: { severity: Severity; issues:
   const isError = severity === 'error';
   const title = isError ? 'Ошибки — нужно исправить' : 'Предупреждения — стоит проверить';
   return (
-    <section className="pn-stack pn-stack--tight" aria-label={title}>
-      <h3 className="pn-group-title">
-        {isError ? <IconError size={22} /> : <IconWarning size={22} />}
-        {title} ({issues.length})
-      </h3>
+    <section className="pn-group" aria-label={title}>
+      <h3 className="pn-group-title">{title} ({issues.length})</h3>
       <ul className="pn-issues">
         {issues.map(issue => (
           <li key={issue.id} className={`pn-issue pn-issue--${severity}`}>
-            <div className="pn-issue__head">
-              {isError ? <IconError size={20} /> : <IconWarning size={20} />}
+            <span className="pn-issue__icon" aria-hidden="true">{isError ? <IconError size={20} /> : <IconWarning size={20} />}</span>
+            <div className="pn-issue__body">
               <span className="pn-issue__msg"><span className="pn-vh">{isError ? 'Ошибка: ' : 'Предупреждение: '}</span>{issue.message}</span>
+              {issue.hint && <p className="pn-issue__hint">{issue.hint}</p>}
+              {issue.target && onFocus && (
+                <Button variant="subtle" iconLeft={<IconEye size={18} />} onClick={() => onFocus(issue.target!)}>Показать на плане</Button>
+              )}
             </div>
-            {issue.hint && <p className="pn-issue__hint">{issue.hint}</p>}
-            {issue.target && onFocus && (
-              <div><Button iconLeft={<IconEye size={20} />} onClick={() => onFocus(issue.target!)}>Показать на плане</Button></div>
-            )}
           </li>
         ))}
       </ul>
@@ -190,8 +187,8 @@ export const ValidationPanel: React.FC<Props> = ({ onClose, onFocus }) => {
       ) : (
         <>
           <div className="pn-row" aria-live="polite">
-            <Badge tone={errorIssues.length ? 'danger' : 'neutral'} icon={<IconError />}>Ошибок: {errorIssues.length}</Badge>
-            <Badge tone={warnIssues.length ? 'warning' : 'neutral'} icon={<IconWarning />}>Предупреждений: {warnIssues.length}</Badge>
+            <Badge tone={errorIssues.length ? 'danger' : 'neutral'} icon={<IconError size={14} />}>Ошибок: {errorIssues.length}</Badge>
+            <Badge tone={warnIssues.length ? 'warning' : 'neutral'} icon={<IconWarning size={14} />}>Предупреждений: {warnIssues.length}</Badge>
           </div>
           <IssueGroup severity="error" issues={errorIssues} onFocus={onFocus} />
           <IssueGroup severity="warn" issues={warnIssues} onFocus={onFocus} />

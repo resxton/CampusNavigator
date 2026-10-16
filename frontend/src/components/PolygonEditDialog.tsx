@@ -53,7 +53,7 @@ export const PolygonEditDialog: React.FC = () => {
       size="md"
       footer={
         <>
-          <Button onClick={close}>Отмена</Button>
+          <Button variant="ghost" onClick={close}>Отмена</Button>
           <Button variant="primary" onClick={handleConfirm}>Сохранить</Button>
         </>
       }

@@ -21,7 +21,7 @@ export interface ChipProps {
   children: React.ReactNode;
   icon?: React.ReactNode;
   selected?: boolean;
-  /** Если задан onClick — чип интерактивный (кнопка 44px). */
+  /** Если задан onClick — чип интерактивный (зона не меньше --control-h). */
   onClick?: () => void;
   /** Если задан — рядом показывается кнопка удаления. */
   onRemove?: () => void;
@@ -76,7 +76,7 @@ export function Alert({ tone = 'info', title, children, actions, onClose, classN
         {actions && <div className="ui-alert__actions">{actions}</div>}
       </div>
       {onClose && (
-        <button type="button" className="ui-alert__close" aria-label="Закрыть сообщение" onClick={onClose}><IconClose size={20} /></button>
+        <button type="button" className="ui-alert__close" aria-label="Закрыть сообщение" onClick={onClose}><IconClose size={18} /></button>
       )}
     </div>
   );

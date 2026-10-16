@@ -1,5 +1,6 @@
 import React from 'react';
 import { cx } from './utils';
+import { IconChevronRight } from './icons';
 
 export interface CardProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
   title?: React.ReactNode;
@@ -91,4 +92,38 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
       {action}
     </div>
   );
+}
+
+export interface ListRowProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
+  title: React.ReactNode;
+  /** Вторая строка (вторичный текст). */
+  description?: React.ReactNode;
+  icon?: React.ReactNode;
+  /** Справа: счётчик, бейдж. */
+  meta?: React.ReactNode;
+  selected?: boolean;
+  /** Лёгкий шеврон справа (переход на следующий экран). */
+  chevron?: boolean;
+}
+
+/** Строка выбора без рамки: hover-тинт, выбранная — акцентный тинт и индикатор слева (aria-current). */
+export const ListRow = React.forwardRef<HTMLButtonElement, ListRowProps>(function ListRow(
+  { title, description, icon, meta, selected, chevron, className, type = 'button', ...rest }, ref,
+) {
+  return (
+    <button ref={ref} type={type} aria-current={selected || undefined} className={cx('ui-row', selected && 'is-selected', className)} {...rest}>
+      {icon && <span className="ui-row__icon" aria-hidden="true">{icon}</span>}
+      <span className="ui-row__main">
+        <span className="ui-row__label">{title}</span>
+        {description && <span className="ui-row__sub">{description}</span>}
+      </span>
+      {meta && <span className="ui-row__meta">{meta}</span>}
+      {chevron && <span className="ui-row__chev" aria-hidden="true"><IconChevronRight /></span>}
+    </button>
+  );
+});
+
+/** Контейнер строк выбора. */
+export function List({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cx('ui-list', className)} {...rest}>{children}</div>;
 }

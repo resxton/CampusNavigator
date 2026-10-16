@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, IconCheck, IconChevronDown, cx } from '../ui';
+import { Button, IconButton, IconCheck, IconChevronDown, cx } from '../ui';
 
 const CloseContext = createContext<() => void>(() => undefined);
 
@@ -10,17 +10,21 @@ interface PopoverMenuProps {
   /** Доступное имя меню (aria-label у списка). */
   menuLabel: string;
   icon?: React.ReactNode;
-  variant?: 'secondary' | 'ghost';
+  variant?: 'secondary' | 'subtle' | 'ghost';
   triggerClassName?: string;
   align?: 'start' | 'end';
   /** Показывать шеврон справа от подписи. */
   chevron?: boolean;
+  /** Кнопка-иконка без видимой подписи (label остаётся доступным именем и подсказкой). */
+  iconOnly?: boolean;
+  /** Панель с произвольным содержимым (переключатели и т.п.): role=dialog вместо role=menu. */
+  panel?: boolean;
   children: React.ReactNode;
 }
 
 /** Выпадающее меню: Esc закрывает, стрелки вверх/вниз перемещают фокус, клик вне — закрывает. */
 export function PopoverMenu({
-  label, menuLabel, icon, variant = 'secondary', triggerClassName, align = 'start', chevron = true, children,
+  label, menuLabel, icon, variant = 'secondary', triggerClassName, align = 'start', chevron = true, iconOnly, panel, children,
 }: PopoverMenuProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -57,12 +61,13 @@ export function PopoverMenu({
 
   useEffect(() => {
     if (!open) return;
-    const first = menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)');
+    const first = menuRef.current?.querySelector<HTMLElement>(panel ? 'button:not(:disabled), [role="switch"]' : '[role^="menuitem"]:not(:disabled)');
     first?.focus();
   }, [open]);
 
   const onMenuKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (panel) return;
     if (e.key === 'Tab') { setOpen(false); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
@@ -79,28 +84,42 @@ export function PopoverMenu({
 
   return (
     <span className="pm">
-      <Button
-        ref={triggerRef}
-        variant={variant}
-        className={triggerClassName}
-        iconLeft={icon}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(v => !v)}
-      >
-        {label}
-        {chevron && <IconChevronDown size={18} />}
-      </Button>
+      {iconOnly ? (
+        <IconButton
+          ref={triggerRef}
+          label={menuLabel}
+          icon={icon}
+          variant={variant}
+          className={triggerClassName}
+          aria-haspopup={panel ? 'dialog' : 'menu'}
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={() => setOpen(v => !v)}
+        />
+      ) : (
+        <Button
+          ref={triggerRef}
+          variant={variant}
+          className={triggerClassName}
+          iconLeft={icon}
+          aria-haspopup={panel ? 'dialog' : 'menu'}
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={() => setOpen(v => !v)}
+        >
+          {label}
+          {chevron && <IconChevronDown size={18} />}
+        </Button>
+      )}
       {open && createPortal(
         <>
           <div className="pm__scrim" onMouseDown={() => close(false)} />
           <div
             id={menuId}
             ref={menuRef}
-            role="menu"
+            role={panel ? 'dialog' : 'menu'}
             aria-label={menuLabel}
-            className="pm__menu"
+            className={cx('pm__menu', panel && 'pm__menu--panel')}
             style={pos}
             onKeyDown={onMenuKeyDown}
           >

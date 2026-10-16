@@ -93,7 +93,7 @@ export function Breadcrumbs({ breadcrumbs, tree, onChange }: Props) {
 
           return (
             <li key={crumb.id} className={isLast ? 'bc__item bc__item--last' : 'bc__item'}>
-              {i > 0 && <IconChevronRight size={18} className="bc__sep" />}
+              {i > 0 && <IconChevronRight size={16} className="bc__sep" aria-hidden="true" />}
 
               {editingIndex === i ? (
                 <input
@@ -114,7 +114,8 @@ export function Breadcrumbs({ breadcrumbs, tree, onChange }: Props) {
                   variant="ghost"
                   triggerClassName={isLast ? 'bc__crumb bc__crumb--last' : 'bc__crumb'}
                   menuLabel={`${levelLabel}: ${crumb.name}`}
-                  label={<span className="bc__name">{crumb.name}</span>}
+                  chevron={isLast}
+                  label={<span className="bc__name" title={crumb.name}>{crumb.name}</span>}
                 >
                   {canSwitch && (
                     <>

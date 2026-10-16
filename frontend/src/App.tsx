@@ -37,7 +37,7 @@ function writeHintVisible(visible: boolean) {
 }
 
 function App() {
-  const { loadFromServer, setFloorName, setPlanId: setStorePlanId, points, connections, polygons } = useEditorStore();
+  const { loadFromServer, setFloorName, setPlanId: setStorePlanId, points, connections, polygons, realWidth, realHeight, resolution } = useEditorStore();
   const issuesCount = countValidationIssues(points, connections, polygons);
 
   const [planId, setPlanId]           = useState<number | null>(PLAN_ID);
@@ -105,6 +105,27 @@ function App() {
   const dismissHint = () => { setShowHint(false); writeHintVisible(false); };
   const revealHint = useCallback(() => { setShowHint(true); writeHintVisible(true); }, []);
 
+  // Вписать план в видимую область холста (без увеличения выше 100%: мелкие планы не растягиваем).
+  const fitView = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = realWidth * resolution;
+    const h = realHeight * resolution;
+    if (!rect || !rect.width || !rect.height || !w || !h) return;
+    const pad = 24;
+    const z = Math.max(ZOOM_MIN, Math.min(1, (rect.width - pad * 2) / w, (rect.height - pad * 2) / h));
+    setZoom(z);
+    setPan({ x: (rect.width - w * z) / 2, y: (rect.height - h * z) / 2 });
+  }, [realWidth, realHeight, resolution]);
+
+  // При первой загрузке плана вписываем его в экран, а не показываем 100% с обрезом.
+  const fittedRef = useRef(false);
+  const ready = !loading && !error && !!planId && !VIEW_SELECT;
+  useEffect(() => {
+    if (!ready || fittedRef.current) return;
+    fittedRef.current = true;
+    fitView();
+  }, [ready, fitView]);
+
   const centerOn = (t: { x: number; y: number }) => {
     // pan/zoom transform: screen-inside-main = pan + svgCoord * zoom.
     // Центр видимой области холста берём из его реальных размеров.
@@ -118,12 +139,11 @@ function App() {
   if (loading) {
     return (
       <div className="ed-state" role="status" aria-live="polite">
-        <Spinner size={40} label="" />
+        <Spinner size={28} label="" />
         <h1 className="ed-state__title">Загружаем план этажа…</h1>
         <div className="ed-state__skeleton" aria-hidden="true">
-          <Skeleton height={20} width="100%" />
-          <Skeleton height={20} width="80%" />
-          <Skeleton height={20} width="60%" />
+          <Skeleton height={14} width="100%" />
+          <Skeleton height={14} width="72%" />
         </div>
       </div>
     );
@@ -138,7 +158,7 @@ function App() {
           actions={
             <>
               <Button variant="primary" onClick={retryLoad}>Повторить</Button>
-              <Button onClick={() => { window.location.href = FLOOR_ID ? `?view=select&floor_id=${FLOOR_ID}` : '?view=select'; }}>
+              <Button variant="secondary" onClick={() => { window.location.href = FLOOR_ID ? `?view=select&floor_id=${FLOOR_ID}` : '?view=select'; }}>
                 Назад к выбору этажа
               </Button>
             </>
@@ -163,7 +183,6 @@ function App() {
 
   const zoomOut = () => setZoom(Math.max(ZOOM_MIN, zoom / 1.2));
   const zoomIn  = () => setZoom(Math.min(ZOOM_MAX, zoom * 1.2));
-  const resetView = () => { setPan({ x: 20, y: 20 }); setZoom(1); };
 
   return (
     <div className="ed">
@@ -182,7 +201,7 @@ function App() {
 
       <div className="ed-body">
 
-        <aside className="ed-tools" aria-label="Панель инструментов">
+        <aside className="ed-tools" aria-label="Режимы редактора">
           <ModeSelector />
         </aside>
 
@@ -263,7 +282,7 @@ function App() {
             {(!isDesktop || !showRightPanel) && (
               <Button
                 className="ed-canvas__inspector-btn"
-                iconLeft={<IconSettings size={22} />}
+                iconLeft={<IconSettings />}
                 onClick={() => (isDesktop ? setShowRightPanel(true) : setInspectorDrawer(true))}
               >
                 Панель плана
@@ -274,8 +293,8 @@ function App() {
             {showHint && (
               <div className="ed-canvas__hint" role="note">
                 <div className="ed-canvas__hint-text">
-                  <p><Kbd>Alt</Kbd> + перетаскивание — двигать план</p>
-                  <p><Kbd>Ctrl</Kbd> / <Kbd>⌘</Kbd> + колесо мыши — менять масштаб</p>
+                  <span><Kbd>Alt</Kbd> + перетаскивание — двигать план</span>
+                  <span><Kbd>Ctrl</Kbd> / <Kbd>⌘</Kbd> + колесо — масштаб</span>
                 </div>
                 <IconButton label="Закрыть подсказку" icon={<IconClose />} onClick={dismissHint} tooltipSide="top" />
               </div>
@@ -286,8 +305,9 @@ function App() {
               <IconButton label="Уменьшить" icon={<IconMinus />} onClick={zoomOut} tooltipSide="top" />
               <span className="ed-zoom__value" aria-live="polite">{Math.round(zoom * 100)}%</span>
               <IconButton label="Увеличить" icon={<IconPlus />} onClick={zoomIn} tooltipSide="top" />
-              <Button variant="ghost" iconLeft={<IconFit size={22} />} onClick={resetView} title="Вернуть масштаб 100% и исходное положение плана">
-                Сбросить вид
+              <span className="ed-zoom__sep" aria-hidden="true" />
+              <Button variant="ghost" iconLeft={<IconFit />} onClick={fitView} aria-label="Вписать в экран" title="Вписать план в экран">
+                Вписать
               </Button>
             </div>
           </main>
@@ -299,7 +319,7 @@ function App() {
             <Panel
               title="Панель плана"
               actions={
-                <Button variant="ghost" iconLeft={<IconChevronRight size={22} />} onClick={() => setShowRightPanel(false)}>
+                <Button variant="ghost" iconLeft={<IconChevronRight />} onClick={() => setShowRightPanel(false)}>
                   Скрыть
                 </Button>
               }

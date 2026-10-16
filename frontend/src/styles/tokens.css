@@ -1,5 +1,6 @@
 /*
  * Дизайн-токены. Единственное место, где разрешены «сырые» hex-значения.
+ * Визуальный язык: лёгкий, нейтральный, с экономным индиго-акцентом (Linear / Vercel / Notion).
  * Тёмную тему можно добавить одним блоком :root[data-theme="dark"] { … },
  * переопределив только семантические токены ниже.
  *
@@ -8,59 +9,67 @@
  *   compact  1024–1279px
  *   tablet   768–1023px
  *   phone    < 768px
+ *
+ * Размеры контролов зависят от указателя: мышь — 36px, палец (pointer: coarse) — 44px.
  */
 :root {
   color-scheme: light;
 
   /* ---- Цвета: поверхности ---- */
-  --color-bg: #F8FAFC;            /* фон приложения */
-  --color-surface: #FFFFFF;       /* карточки, панели, поля */
-  --color-surface-sunken: #F1F5F9;/* вложенные области, hover строк */
-  --color-surface-strong: #E2E8F0;/* нажатое состояние нейтральных элементов */
-  --color-overlay: rgba(15, 23, 42, 0.5);
+  --color-bg: #F6F7F9;            /* фон страницы */
+  --color-surface: #FFFFFF;       /* карточки, панели */
+  --color-surface-sunken: #F1F3F6;/* hover строк, вложенные области, заливка полей */
+  --color-surface-strong: #E7EAEF;/* нажатое состояние нейтральных элементов */
+  --color-field: #F3F4F7;         /* заливка полей ввода */
+  --color-field-hover: #ECEEF2;
+  --color-overlay: rgba(16, 24, 40, 0.38);
 
   /* ---- Цвета: границы ---- */
-  --color-border: #E2E8F0;        /* декоративные разделители */
-  --color-border-strong: #CBD5E1; /* границы карточек */
-  --color-border-control: #64748B;/* границы полей ввода (≥3:1 для не-текста) */
+  --color-border: #E6E8EC;        /* волосяная рамка карточек и разделители */
+  --color-border-strong: #D5D9E0; /* чуть заметнее: hover, контейнеры-вставки */
+  --color-border-control: #C4CAD5;/* рамка поля: вместе с заливкой отделяет поле от поверхности (см. check-contrast) */
+  --color-border-graphic: #8B94A5;/* «графика» ≥3:1: рамка чекбокса, трек выключенного переключателя */
 
   /* ---- Цвета: текст ---- */
-  --color-text-primary: #0F172A;
-  --color-text-secondary: #475569;
-  --color-text-disabled: #94A3B8;
+  --color-text-primary: #172033;
+  --color-text-secondary: #5B6779;
+  --color-text-disabled: #A3ABB8;
   --color-text-inverse: #FFFFFF;
 
-  /* ---- Акцент ---- */
-  --color-accent: #1D4ED8;
-  --color-accent-hover: #1E40AF;
-  --color-accent-active: #1E3A8A;
-  --color-accent-soft: #EFF6FF;
-  --color-accent-soft-border: #BFDBFE;
-  --color-accent-text: #1E40AF;   /* акцентный текст на светлом/soft фоне */
+  /* ---- Акцент (индиго) ---- */
+  --color-accent: #4F46E5;
+  --color-accent-hover: #4338CA;
+  --color-accent-active: #3730A3;
+  --color-accent-soft: #EEF0FF;   /* тинт выбранных строк, subtle-кнопки */
+  --color-accent-soft-hover: #E3E7FF;
+  --color-accent-soft-border: #D3D8FB;
+  --color-accent-text: #4338CA;   /* акцентный текст и ссылки */
   --color-on-accent: #FFFFFF;
 
   /* ---- Семантика ---- */
-  --color-danger: #B91C1C;
-  --color-danger-hover: #991B1B;
-  --color-danger-soft: #FEF2F2;
-  --color-danger-soft-border: #FECACA;
-  --color-danger-text: #991B1B;
+  --color-danger: #D92D20;
+  --color-danger-hover: #B42318;
+  --color-danger-soft: #FEF3F2;
+  --color-danger-soft-hover: #FEE4E2;
+  --color-danger-soft-border: #FDDAD6;
+  --color-danger-text: #B42318;
 
-  --color-warning: #B45309;
-  --color-warning-soft: #FFFBEB;
-  --color-warning-soft-border: #FDE68A;
-  --color-warning-text: #78350F;
+  --color-warning: #B54708;
+  --color-warning-soft: #FFFAEB;
+  --color-warning-soft-border: #FDE9B0;
+  --color-warning-text: #93370D;
 
-  --color-success: #15803D;
-  --color-success-soft: #F0FDF4;
-  --color-success-soft-border: #BBF7D0;
-  --color-success-text: #14532D;
+  --color-success: #067647;
+  --color-success-soft: #ECFDF3;
+  --color-success-soft-border: #C8F2D8;
+  --color-success-text: #05603A;
 
   --color-info-soft: var(--color-accent-soft);
   --color-info-soft-border: var(--color-accent-soft-border);
   --color-info-text: var(--color-accent-text);
 
-  --color-focus-ring: #1D4ED8;
+  --color-focus-ring: #4F46E5;
+  --color-focus-halo: rgba(79, 70, 229, 0.18);
 
   /* ---- Типы узлов на карте (≥3:1 на белом; различимы также формой иконки) ---- */
   --node-room: #1D63D8;
@@ -81,21 +90,28 @@
   --canvas-bind-inactive: #64748B;
 
   /* ---- Типографика ---- */
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: "SF Pro Text", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  --text-caption: 14px;
-  --text-body: 16px;
-  --text-title-s: 18px;
-  --text-title: 22px;
-  --text-headline: 28px;
+  --text-xs: 13px;       /* только служебные метки: бейдж, kbd, подсказка */
+  --text-caption: 14px;  /* вторичный текст — минимум для чтения */
+  --text-control: 14px;  /* подписи кнопок */
+  --text-body: 15px;
+  --text-input: 15px;    /* на touch = 16px, чтобы iOS не увеличивал страницу */
+  --text-title-s: 16px;
+  --text-title: 20px;
+  --text-headline: 24px;
 
   --lh-tight: 1.25;
+  --lh-snug: 1.35;
   --lh-normal: 1.5;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
-  --fw-bold: 700;
+  --fw-bold: 700;        /* зарезервирован; в интерфейсе не используется */
+
+  --ls-tight: -0.011em;  /* заголовки до 20px */
+  --ls-display: -0.02em; /* крупные заголовки */
 
   /* ---- Отступы (шаг 4px) ---- */
   --space-1: 4px;
@@ -110,26 +126,28 @@
   --space-10: 64px;
 
   /* ---- Радиусы ---- */
-  --radius-sm: 8px;
-  --radius-md: 12px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;      /* контролы */
+  --radius-md: 12px;     /* карточки, диалоги */
   --radius-pill: 999px;
 
-  /* ---- Тени ---- */
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.08);
-  --shadow-2: 0 4px 12px rgba(15, 23, 42, 0.12);
-  --shadow-3: 0 12px 32px rgba(15, 23, 42, 0.20);
+  /* ---- Тени (холодные, мягкие) ---- */
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.05);                                        /* карточки, кнопки */
+  --shadow-2: 0 6px 16px -4px rgba(16, 24, 40, 0.10), 0 1px 3px rgba(16, 24, 40, 0.06);/* поповеры, toast, tooltip */
+  --shadow-3: 0 20px 48px -12px rgba(16, 24, 40, 0.22), 0 2px 6px rgba(16, 24, 40, 0.06);/* диалоги, drawer */
 
-  /* ---- Размеры контролов ---- */
-  --control-h: 44px;
-  --control-h-lg: 52px;
-  --hit-min: 44px;
-  --focus-ring-width: 3px;
+  /* ---- Размеры контролов (pointer: fine) ---- */
+  --control-h: 36px;
+  --control-h-lg: 44px;
+  --hit-min: 36px;
+  --icon-size: 18px;
+  --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
   /* ---- Анимации ---- */
   --duration-fast: 120ms;
-  --duration-base: 200ms;
-  --duration-slow: 320ms;
+  --duration-base: 150ms;
+  --duration-slow: 160ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
   /* ---- Слои ---- */
@@ -141,9 +159,19 @@
   --z-tooltip: 600;
 
   /* ---- Ширины панелей ---- */
-  --w-rail: 88px;
-  --w-inspector: 360px;
+  --w-rail: 72px;
+  --w-inspector: 340px;
   --w-drawer: 400px;
+}
+
+/* Палец: крупнее зоны нажатия */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-lg: 48px;
+    --hit-min: 44px;
+    --text-input: 16px;
+  }
 }
 
 /* Узкие экраны: панели занимают почти всю ширину */
@@ -151,5 +179,5 @@
   :root { --w-inspector: 320px; }
 }
 @media (max-width: 767px) {
-  :root { --w-inspector: 100vw; --w-drawer: 100vw; --w-rail: 72px; }
+  :root { --w-inspector: 100vw; --w-drawer: 100vw; --w-rail: 64px; }
 }

@@ -41,7 +41,7 @@ const THEMED_SETTINGS: Record<keyof typeof LEGACY_SETTINGS_DEFAULTS, string> = {
   lineColor:          'var(--color-accent)',
   polygonVertexColor: 'var(--color-text-secondary)',
   polygonFillColor:   'var(--color-accent)',
-  polygonStrokeColor: 'var(--color-accent)',
+  polygonStrokeColor: 'color-mix(in srgb, var(--color-accent) 55%, var(--color-surface))', // мягче рёбер: контур — фон, связи — главное
 };
 
 export function themedSetting(key: keyof typeof LEGACY_SETTINGS_DEFAULTS, value: string): string {

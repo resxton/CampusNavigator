@@ -20,6 +20,7 @@ body {
   color: var(--color-text-primary);
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
@@ -34,11 +35,13 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
 h1, h2, h3, h4, p { margin: 0; }
-h1 { font-size: var(--text-headline); line-height: var(--lh-tight); font-weight: var(--fw-bold); }
-h2 { font-size: var(--text-title); line-height: var(--lh-tight); font-weight: var(--fw-semibold); }
-h3 { font-size: var(--text-title-s); line-height: var(--lh-tight); font-weight: var(--fw-semibold); }
+h1 { font-size: var(--text-headline); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: var(--ls-display); }
+h2 { font-size: var(--text-title); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: var(--ls-tight); }
+h3 { font-size: var(--text-title-s); line-height: var(--lh-snug); font-weight: var(--fw-semibold); letter-spacing: var(--ls-tight); }
+h4 { margin: 0; font-size: var(--text-body); font-weight: var(--fw-semibold); }
 
-a { color: var(--color-accent-text); }
+a { color: var(--color-accent-text); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
 
 :focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
@@ -46,22 +49,22 @@ a { color: var(--color-accent-text); }
 }
 
 ::selection {
-  background: var(--color-accent-soft-border);
+  background: var(--color-accent-soft-hover);
   color: var(--color-text-primary);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-border-control) transparent;
+  scrollbar-color: var(--color-border-strong) transparent;
 }
-::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb {
   background: var(--color-border-strong);
   border-radius: var(--radius-pill);
-  border: 2px solid transparent;
+  border: 3px solid transparent;
   background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--color-border-control); background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-border-graphic); background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -1,7 +1,8 @@
 import React from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { EditorSettings } from '../types';
-import { Button, Card, NumberField, Toggle } from '../ui';
+import { Button, NumberField, Section, Toggle } from '../ui';
+import { themedSetting } from '../constants';
 import { ColorField } from './panelParts';
 import './panels.css';
 
@@ -28,69 +29,69 @@ export const Settings: React.FC = () => {
     if (Number.isFinite(v) && v >= 1) updateSettings({ [key]: v });
   };
 
+  const fillColor = themedSetting('polygonFillColor', settings.polygonFillColor);
+  const fillOpacity = fillColor === settings.polygonFillColor ? settings.polygonOpacity : settings.polygonOpacity * 0.25;
+  const strokeColor = themedSetting('polygonStrokeColor', settings.polygonStrokeColor);
+  const vertexColor = themedSetting('polygonVertexColor', settings.polygonVertexColor);
+  const lineColor = themedSetting('lineColor', settings.lineColor);
+  const pointColor = themedSetting('pointColor', settings.pointColor);
+  const pointStroke = themedSetting('pointStrokeColor', settings.pointStrokeColor);
+
   return (
     <div className="pn-inspector">
-      <Card title="Как выглядит план">
-        <div className="pn-stack">
-          <svg className="pn-preview" viewBox="0 0 240 100" role="img" aria-label="Пример: так будут выглядеть помещение, точки и линия">
-            <polygon points="20,15 120,15 120,85 20,85" fill={settings.polygonFillColor} fillOpacity={settings.polygonOpacity}
-              stroke={settings.polygonStrokeColor} strokeWidth={2} />
-            {[[20, 15], [120, 15], [120, 85], [20, 85]].map(([x, y]) => (
-              <circle key={`${x}-${y}`} cx={x} cy={y} r={settings.polygonVertexRadius} fill={settings.polygonVertexColor} />
-            ))}
-            <line x1={70} y1={50} x2={200} y2={50} stroke={settings.lineColor} strokeWidth={settings.lineWidth} />
-            {[70, 200].map((x) => (
-              <circle key={x} cx={x} cy={50} r={settings.pointRadius} fill={settings.pointColor} stroke={settings.pointStrokeColor} strokeWidth={2} />
-            ))}
-          </svg>
-          <p className="pn-muted">Пример обновляется сразу при изменении настроек ниже.</p>
-        </div>
-      </Card>
+      <Section title="Как выглядит план">
+        <svg className="pn-preview" viewBox="0 0 240 90" role="img" aria-label="Пример: так будут выглядеть помещение, точки и линия">
+          <polygon points="20,12 120,12 120,78 20,78" style={{ fill: fillColor, stroke: strokeColor }} fillOpacity={fillOpacity} strokeWidth={2} />
+          {[[20, 12], [120, 12], [120, 78], [20, 78]].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r={settings.polygonVertexRadius} style={{ fill: vertexColor }} />
+          ))}
+          <line x1={70} y1={45} x2={200} y2={45} style={{ stroke: lineColor }} strokeWidth={settings.lineWidth} />
+          {[70, 200].map((x) => (
+            <circle key={x} cx={x} cy={45} r={settings.pointRadius} style={{ fill: pointColor, stroke: pointStroke }} strokeWidth={2} />
+          ))}
+        </svg>
+        <p className="pn-muted">Пример обновляется сразу при изменении настроек.</p>
+      </Section>
 
-      <Card title="Точки">
-        <div className="pn-stack">
-          <NumberField label="Размер точки" unit="px" min={1} value={settings.pointRadius}
-            hint="Радиус точки на плане. Чем больше, тем легче попасть."
-            onChange={num('pointRadius')} />
-          <ColorField label="Цвет точки" value={settings.pointColor} onChange={(v) => updateSettings({ pointColor: v })} />
-          <ColorField label="Цвет рамки точки" value={settings.pointStrokeColor} onChange={(v) => updateSettings({ pointStrokeColor: v })} />
-        </div>
-      </Card>
+      <Section title="Точки">
+        <NumberField label="Размер точки" unit="px" min={1} value={settings.pointRadius}
+          hint="Чем больше, тем легче попасть."
+          onChange={num('pointRadius')} />
+        <ColorField label="Цвет точки" value={settings.pointColor} onChange={(v) => updateSettings({ pointColor: v })} />
+        <ColorField label="Цвет рамки точки" value={settings.pointStrokeColor} onChange={(v) => updateSettings({ pointStrokeColor: v })} />
+      </Section>
 
-      <Card title="Линии между точками">
-        <div className="pn-stack">
-          <NumberField label="Толщина линии" unit="px" min={1} value={settings.lineWidth} onChange={num('lineWidth')} />
-          <ColorField label="Цвет линии" value={settings.lineColor} onChange={(v) => updateSettings({ lineColor: v })} />
-        </div>
-      </Card>
+      <Section title="Линии между точками">
+        <NumberField label="Толщина линии" unit="px" min={1} value={settings.lineWidth} onChange={num('lineWidth')} />
+        <ColorField label="Цвет линии" value={settings.lineColor} onChange={(v) => updateSettings({ lineColor: v })} />
+      </Section>
 
-      <Card title="Помещения (контуры)">
-        <div className="pn-stack">
-          <ColorField label="Цвет заливки" value={settings.polygonFillColor} onChange={(v) => updateSettings({ polygonFillColor: v })} />
-          <div className="pn-range">
-            <div className="pn-range__head">
-              <label className="ui-field__label" htmlFor="pn-opacity">Непрозрачность заливки</label>
-              <span className="pn-strong">{Math.round(settings.polygonOpacity * 100)}%</span>
-            </div>
-            <input id="pn-opacity" className="pn-range__input" type="range" min={0} max={1} step={0.05} value={settings.polygonOpacity}
-              onChange={(e) => updateSettings({ polygonOpacity: Number(e.target.value) })} />
-            <div className="ui-field__hint">0% — заливка не видна, 100% — полностью закрашено.</div>
+      <Section title="Помещения (контуры)">
+        <ColorField label="Цвет заливки" value={settings.polygonFillColor} onChange={(v) => updateSettings({ polygonFillColor: v })} />
+        <div className="pn-range">
+          <div className="pn-range__head">
+            <label className="ui-field__label" htmlFor="pn-opacity">Непрозрачность заливки</label>
+            <span className="pn-strong">{Math.round(settings.polygonOpacity * 100)}%</span>
           </div>
-          <ColorField label="Цвет границы" value={settings.polygonStrokeColor} onChange={(v) => updateSettings({ polygonStrokeColor: v })} />
-          <NumberField label="Размер угловых точек" unit="px" min={1} value={settings.polygonVertexRadius} onChange={num('polygonVertexRadius')} />
-          <ColorField label="Цвет угловых точек" value={settings.polygonVertexColor} onChange={(v) => updateSettings({ polygonVertexColor: v })} />
+          <input id="pn-opacity" className="pn-range__input" type="range" min={0} max={1} step={0.05} value={settings.polygonOpacity}
+            onChange={(e) => updateSettings({ polygonOpacity: Number(e.target.value) })} />
         </div>
-      </Card>
+        <ColorField label="Цвет границы" value={settings.polygonStrokeColor} onChange={(v) => updateSettings({ polygonStrokeColor: v })} />
+        <NumberField label="Размер угловых точек" unit="px" min={1} value={settings.polygonVertexRadius} onChange={num('polygonVertexRadius')} />
+        <ColorField label="Цвет угловых точек" value={settings.polygonVertexColor} onChange={(v) => updateSettings({ polygonVertexColor: v })} />
+      </Section>
 
-      <Card title="Подписи">
+      <Section title="Подписи">
         <Toggle checked={settings.askNames} onChange={(v) => updateSettings({ askNames: v })}
           label="Спрашивать название при создании"
           hint="После добавления точки или контура редактор сразу предложит ввести название." />
-      </Card>
+      </Section>
 
-      <Button variant="secondary" fullWidth onClick={() => updateSettings({ ...DEFAULTS })}>
-        Вернуть стандартный вид
-      </Button>
+      <Section title="Сброс">
+        <Button variant="ghost" fullWidth onClick={() => updateSettings({ ...DEFAULTS })}>
+          Вернуть стандартный вид
+        </Button>
+      </Section>
     </div>
   );
 };

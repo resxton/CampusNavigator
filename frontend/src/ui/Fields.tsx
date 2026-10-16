@@ -90,7 +90,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           aria-invalid={error ? true : undefined} aria-describedby={describedBy(fid, hint, error)} {...rest}>
           {children}
         </select>
-        <IconChevronDown className="ui-select__chev" size={20} />
+        <IconChevronDown className="ui-select__chev" size={18} />
       </div>
     </FieldShell>
   );
@@ -144,7 +144,7 @@ export interface ToggleProps {
   className?: string;
 }
 
-/** Переключатель-switch (role="switch"), зона нажатия 44px. */
+/** Переключатель-switch (role="switch"), зона нажатия не меньше --hit-min. */
 export const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle(
   { checked, onChange, label, hint, disabled, id, className }, ref,
 ) {

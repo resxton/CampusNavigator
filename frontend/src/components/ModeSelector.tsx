@@ -2,9 +2,10 @@ import React from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { EditorMode, NodeType } from '../types';
 import {
-  Button, IconCheck, IconEdit, IconEntry, IconLink, IconPlus, IconPolygon, IconRuler, IconTrash, IconClose,
+  Button, IconCheck, IconEdit, IconEntry, IconLink, IconPlus, IconPolygon, IconRuler, IconSettings, IconTrash, IconClose,
   NodeTypeIcon, NODE_TYPE_LABEL, Toggle, cx,
 } from '../ui';
+import { PopoverMenu } from './PopoverMenu';
 
 // ── Режимы ────────────────────────────────────────────────────────────────────
 
@@ -31,22 +32,13 @@ const MODE_HELP: Record<EditorMode, string> = {
 
 const NODE_TYPES: NodeType[] = ['room', 'corridor', 'stairs', 'elevator', 'exit', 'toilet', 'passage'];
 
-/** Строка с подсказкой по текущему режиму (показывается над холстом). */
+/**
+ * Контекстная полоса над холстом: подсказка по текущему режиму, выбор типа точки («Точки»),
+ * параметры режима и быстрые действия. Полоса не перекрывает холст.
+ */
 export const ModeHint: React.FC = () => {
-  const mode = useEditorStore(s => s.mode);
-  return (
-    <p className="ed-hint" role="status">
-      {MODE_HELP[mode]}
-    </p>
-  );
-};
-
-// ── Главный компонент ─────────────────────────────────────────────────────────
-
-export const ModeSelector: React.FC = () => {
   const {
-    mode, setMode,
-    polygonPoints, settings, finishPolygon,
+    mode, polygonPoints, settings, finishPolygon,
     measurementSegments, clearMeasurements,
     nodeTypeToCreate, setNodeTypeToCreate,
     autoConnectRoomsToCorridor,
@@ -66,7 +58,107 @@ export const ModeSelector: React.FC = () => {
     finishPolygon(polygonPoints, name);
   };
 
-  const showContext = mode === 'create' || mode === 'polygon' || (mode === 'measure' && measurementSegments.length > 0);
+  const current = MODE_LIST.find(m => m.value === mode);
+  const ModeIcon = current?.Icon;
+  const hasParams = (mode === 'create' && nodeTypeToCreate === 'corridor') || mode === 'polygon';
+
+  return (
+    <div className="ed-ctx">
+      <div className="ed-ctx__row">
+        <p className="ed-ctx__hint" role="status">
+          {ModeIcon && <span className="ed-ctx__hint-icon"><ModeIcon size={18} /></span>}
+          <span>{MODE_HELP[mode]}</span>
+        </p>
+
+        <div className="ed-ctx__actions">
+          {hasParams && (
+            <PopoverMenu
+              panel
+              variant="ghost"
+              label="Параметры"
+              menuLabel="Параметры режима"
+              icon={<IconSettings />}
+              align="end"
+            >
+              <div className="ms__params">
+                {mode === 'create' && (
+                  <>
+                    <Toggle
+                      checked={autoConnectCorridor}
+                      onChange={setAutoConnectCorridor}
+                      label="Соединять в цепочку"
+                      hint="Новая точка связывается с предыдущей"
+                    />
+                    <Toggle
+                      checked={autoLinkCorridorToNonCorridor}
+                      onChange={setAutoLinkCorridorToNonCorridor}
+                      label="Связывать с комнатами"
+                      hint="Новая точка связывается с ближайшей не-коридорной"
+                    />
+                  </>
+                )}
+                {mode === 'polygon' && (
+                  <Toggle
+                    checked={autoBindOnMatch}
+                    onChange={setAutoBindOnMatch}
+                    label="Привязывать автоматически"
+                    hint="Если есть комната с таким же названием"
+                  />
+                )}
+              </div>
+            </PopoverMenu>
+          )}
+
+          {mode === 'polygon' && polygonPoints.length >= 3 && (
+            <Button variant="primary" iconLeft={<IconCheck />} onClick={handleFinishPolygon}>
+              {`Завершить контур (${polygonPoints.length})`}
+            </Button>
+          )}
+
+          {mode === 'measure' && measurementSegments.length > 0 && (
+            <Button variant="ghost" iconLeft={<IconClose />} onClick={clearMeasurements}>Убрать измерения</Button>
+          )}
+
+          <Button
+            variant="ghost"
+            className="ed-ctx__quick"
+            iconLeft={<IconLink />}
+            onClick={autoConnectRoomsToCorridor}
+            title="Соединить каждую комнату с двумя ближайшими точками коридора"
+          >
+            Соединить комнаты с коридором
+          </Button>
+        </div>
+      </div>
+
+      {mode === 'create' && (
+        <div className="ed-ctx__types" role="group" aria-label="Тип точки">
+          {NODE_TYPES.map(type => {
+            const active = nodeTypeToCreate === type;
+            return (
+              <button
+                key={type}
+                type="button"
+                className={cx('ms__type', active && 'is-active')}
+                aria-pressed={active}
+                onClick={() => setNodeTypeToCreate(type)}
+              >
+                <NodeTypeIcon type={type} size={18} />
+                <span>{NODE_TYPE_LABEL[type]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ── Рейка режимов ─────────────────────────────────────────────────────────────
+
+export const ModeSelector: React.FC = () => {
+  const mode = useEditorStore(s => s.mode);
+  const setMode = useEditorStore(s => s.setMode);
 
   return (
     <nav className="ms" aria-label="Инструменты редактора">
@@ -79,105 +171,17 @@ export const ModeSelector: React.FC = () => {
                 type="button"
                 className={cx('ms__mode', active && 'is-active')}
                 aria-pressed={active}
+                aria-label={`${label}. ${hint}`}
+                data-tip={hint}
                 onClick={() => setMode(value)}
-                title={`${label} — ${hint.charAt(0).toLowerCase()}${hint.slice(1)}`}
               >
-                <span className="ms__mode-icon"><Icon size={28} /></span>
-                <span className="ms__mode-text">
-                  <span className="ms__mode-label">{label}</span>
-                  <span className="ms__mode-hint">{hint}</span>
-                </span>
-                {active && <IconCheck size={22} className="ms__mode-check" />}
+                <Icon size={22} />
+                <span className="ms__mode-label">{label}</span>
               </button>
             </li>
           );
         })}
       </ul>
-
-      {showContext && (
-        <div className="ms__ctx">
-          {mode === 'create' && (
-            <fieldset className="ms__group">
-              <legend className="ms__legend">Тип точки</legend>
-              <div className="ms__types">
-                {NODE_TYPES.map(type => {
-                  const active = nodeTypeToCreate === type;
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      className={cx('ms__type', active && 'is-active')}
-                      aria-pressed={active}
-                      onClick={() => setNodeTypeToCreate(type)}
-                    >
-                      <NodeTypeIcon type={type} size={26} />
-                      <span>{NODE_TYPE_LABEL[type]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
-
-          {mode === 'create' && nodeTypeToCreate === 'corridor' && (
-            <div className="ms__group">
-              <span className="ms__legend">Коридор</span>
-              <Toggle
-                checked={autoConnectCorridor}
-                onChange={setAutoConnectCorridor}
-                label="Соединять в цепочку"
-                hint="Новая точка связывается с предыдущей"
-              />
-              <Toggle
-                checked={autoLinkCorridorToNonCorridor}
-                onChange={setAutoLinkCorridorToNonCorridor}
-                label="Связывать с комнатами"
-                hint="Новая точка связывается с ближайшей не-коридорной"
-              />
-            </div>
-          )}
-
-          {mode === 'polygon' && (
-            <div className="ms__group">
-              <span className="ms__legend">Контур</span>
-              <Toggle
-                checked={autoBindOnMatch}
-                onChange={setAutoBindOnMatch}
-                label="Привязывать автоматически"
-                hint="Если есть комната с таким же названием"
-              />
-              {polygonPoints.length >= 3 ? (
-                <Button variant="primary" fullWidth iconLeft={<IconCheck size={22} />} onClick={handleFinishPolygon}>
-                  {`Завершить контур (${polygonPoints.length})`}
-                </Button>
-              ) : (
-                <p className="ms__note">Поставьте не меньше трёх углов, чтобы завершить контур.</p>
-              )}
-            </div>
-          )}
-
-          {mode === 'measure' && measurementSegments.length > 0 && (
-            <div className="ms__group">
-              <Button fullWidth iconLeft={<IconClose size={22} />} onClick={clearMeasurements}>
-                Убрать измерения
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="ms__group ms__group--actions">
-        <span className="ms__legend">Быстрое действие</span>
-        <Button
-          fullWidth
-          iconLeft={<IconLink size={22} />}
-          onClick={autoConnectRoomsToCorridor}
-          title="Соединить каждую комнату с двумя ближайшими точками коридора"
-        >
-          <span className="ed-long">Соединить комнаты с коридором</span>
-          <span className="ed-short">Авто-связь</span>
-        </Button>
-      </div>
     </nav>
   );
 };
