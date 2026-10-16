@@ -1,0 +1,76 @@
+/* Экран «Уличные переходы». Префикс классов: ol-. Только токены. */
+
+.ol-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.ol-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
+.ol-stats dd { margin: 0; font-size: var(--text-headline); font-weight: var(--fw-semibold); line-height: var(--lh-tight, 1.2); }
+.ol-stats dt { font-size: var(--text-caption); color: var(--color-text-secondary); line-height: var(--lh-snug); }
+.ol-stats .is-attn { background: var(--color-warning-soft); }
+.ol-stats .is-attn dd, .ol-stats .is-attn dt { color: var(--color-warning-text); }
+
+.ol-recompute { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.ol-recompute .pn-muted { flex: 1 1 220px; min-width: 0; }
+
+.ol-summary { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: 2px; }
+.ol-summary__title { margin: var(--space-2) 0 0; font-weight: var(--fw-semibold); }
+
+.ol-hint { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--lh-snug); }
+.ol-hint > svg { flex: none; margin-top: 1px; }
+
+.ol-skeleton { display: flex; flex-direction: column; gap: var(--space-5); }
+.ol-skeleton__row { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+
+.ol-filters { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.ol-filters__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.ol-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.ol-group__head { display: flex; align-items: center; gap: var(--space-2); }
+.ol-group__title { margin: 0; font-size: var(--text-title-s); font-weight: var(--fw-semibold); }
+.ol-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; }
+
+.ol-row { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--color-border); min-width: 0; }
+.ol-ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+.ol-ends__arrow { display: inline-flex; color: var(--color-text-secondary); padding-top: 1px; }
+.ol-end { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ol-end__name { font-weight: var(--fw-semibold); line-height: var(--lh-snug); }
+.ol-end__where { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--lh-snug); }
+
+.ol-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.ol-meta__dist { font-size: var(--text-title-s); font-weight: var(--fw-semibold); }
+.ol-meta__dist--none { color: var(--color-warning-text); }
+.ol-meta__time { font-weight: var(--fw-regular); color: var(--color-text-secondary); font-size: var(--text-body); }
+.ol-meta__detour { font-size: var(--text-caption); color: var(--color-text-secondary); }
+
+.ol-warn { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-warning-soft); color: var(--color-warning-text); font-size: var(--text-caption); line-height: var(--lh-snug); }
+.ol-warn > svg { flex: none; margin-top: 1px; }
+.ol-note { margin: 0; }
+
+.ol-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.ol-edit { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
+.ol-edit__fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: start; }
+
+.ol-path { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-sunken); min-width: 0; }
+.ol-path__none { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: var(--fw-medium); }
+.ol-path__box { width: 100%; border-radius: var(--radius-sm); background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-border); overflow: hidden; }
+.ol-path__box svg { display: block; }
+.ol-path__straight { stroke: var(--color-border-graphic); stroke-width: 2; stroke-dasharray: 6 5; }
+.ol-path__line { stroke: var(--color-accent); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.ol-path__dot { fill: var(--color-accent); stroke: var(--color-surface); stroke-width: 2; }
+.ol-path__tag { fill: var(--color-text-inverse); font-size: var(--text-caption); font-weight: 700; }
+.ol-path__legend { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-caption); }
+.ol-path__legend > div { display: flex; gap: var(--space-2); }
+.ol-path__legend dt { flex: none; width: 1.2em; font-weight: var(--fw-semibold); color: var(--color-accent-text); }
+.ol-path__legend dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ol-path__facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: 0; font-size: var(--text-body); }
+.ol-path__facts > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.ol-path__key { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--color-accent); }
+.ol-path__key--straight { border-top: 2px dashed var(--color-border-graphic); }
+
+@media (max-width: 767px) {
+  .ol-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ol-ends { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .ol-ends__arrow { transform: rotate(90deg); width: 20px; justify-content: center; }
+  .ol-edit__fields { grid-template-columns: 1fr; }
+  .ol-actions > .ui-btn { flex: 1 1 100%; }
+  .ol-recompute > .ui-btn { flex: 1 1 100%; }
+}

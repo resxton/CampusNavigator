@@ -1,0 +1,183 @@
+/*
+ * Дизайн-токены. Единственное место, где разрешены «сырые» hex-значения.
+ * Визуальный язык: лёгкий, нейтральный, с экономным индиго-акцентом (Linear / Vercel / Notion).
+ * Тёмную тему можно добавить одним блоком :root[data-theme="dark"] { … },
+ * переопределив только семантические токены ниже.
+ *
+ * Брейкпоинты (дублируются в src/ui/breakpoints.ts):
+ *   desktop  >= 1280px
+ *   compact  1024–1279px
+ *   tablet   768–1023px
+ *   phone    < 768px
+ *
+ * Размеры контролов зависят от указателя: мышь — 36px, палец (pointer: coarse) — 44px.
+ */
+:root {
+  color-scheme: light;
+
+  /* ---- Цвета: поверхности ---- */
+  --color-bg: #F6F7F9;            /* фон страницы */
+  --color-surface: #FFFFFF;       /* карточки, панели */
+  --color-surface-sunken: #F1F3F6;/* hover строк, вложенные области, заливка полей */
+  --color-surface-strong: #E7EAEF;/* нажатое состояние нейтральных элементов */
+  --color-field: #F3F4F7;         /* заливка полей ввода */
+  --color-field-hover: #ECEEF2;
+  --color-overlay: rgba(16, 24, 40, 0.38);
+
+  /* ---- Цвета: границы ---- */
+  --color-border: #E6E8EC;        /* волосяная рамка карточек и разделители */
+  --color-border-strong: #D5D9E0; /* чуть заметнее: hover, контейнеры-вставки */
+  --color-border-control: #C4CAD5;/* рамка поля: вместе с заливкой отделяет поле от поверхности (см. check-contrast) */
+  --color-border-graphic: #8B94A5;/* «графика» ≥3:1: рамка чекбокса, трек выключенного переключателя */
+
+  /* ---- Цвета: текст ---- */
+  --color-text-primary: #172033;
+  --color-text-secondary: #5B6779;
+  --color-text-disabled: #A3ABB8;
+  --color-text-inverse: #FFFFFF;
+
+  /* ---- Акцент (индиго) ---- */
+  --color-accent: #4F46E5;
+  --color-accent-hover: #4338CA;
+  --color-accent-active: #3730A3;
+  --color-accent-soft: #EEF0FF;   /* тинт выбранных строк, subtle-кнопки */
+  --color-accent-soft-hover: #E3E7FF;
+  --color-accent-soft-border: #D3D8FB;
+  --color-accent-text: #4338CA;   /* акцентный текст и ссылки */
+  --color-on-accent: #FFFFFF;
+
+  /* ---- Семантика ---- */
+  --color-danger: #D92D20;
+  --color-danger-hover: #B42318;
+  --color-danger-soft: #FEF3F2;
+  --color-danger-soft-hover: #FEE4E2;
+  --color-danger-soft-border: #FDDAD6;
+  --color-danger-text: #B42318;
+
+  --color-warning: #B54708;
+  --color-warning-soft: #FFFAEB;
+  --color-warning-soft-border: #FDE9B0;
+  --color-warning-text: #93370D;
+
+  --color-success: #067647;
+  --color-success-soft: #ECFDF3;
+  --color-success-soft-border: #C8F2D8;
+  --color-success-text: #05603A;
+
+  --color-info-soft: var(--color-accent-soft);
+  --color-info-soft-border: var(--color-accent-soft-border);
+  --color-info-text: var(--color-accent-text);
+
+  --color-focus-ring: #4F46E5;
+  --color-focus-halo: rgba(79, 70, 229, 0.18);
+
+  /* ---- Типы узлов на карте (≥3:1 на белом; различимы также формой иконки) ---- */
+  --node-room: #1D63D8;
+  --node-corridor: #64748B;
+  --node-stairs: #312E81;
+  --node-elevator: #15803D;
+  --node-exit: #C62828;
+  --node-toilet: #DB2777;
+  --node-passage: #D97706;
+
+  /* ---- Оверлеи холста (CANVAS_COLORS в constants.ts) ---- */
+  --canvas-measure: #15803D;
+  --canvas-route: #DC2626;
+  --canvas-delete: #B91C1C;
+  --canvas-select: #1D4ED8;
+  --canvas-bind-active: #D97706;
+  --canvas-bind-hint: #059669;
+  --canvas-bind-inactive: #64748B;
+
+  /* ---- Типографика ---- */
+  --font-sans: "SF Pro Text", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --text-xs: 13px;       /* только служебные метки: бейдж, kbd, подсказка */
+  --text-caption: 14px;  /* вторичный текст — минимум для чтения */
+  --text-control: 14px;  /* подписи кнопок */
+  --text-body: 15px;
+  --text-input: 15px;    /* на touch = 16px, чтобы iOS не увеличивал страницу */
+  --text-title-s: 16px;
+  --text-title: 20px;
+  --text-headline: 24px;
+
+  --lh-tight: 1.25;
+  --lh-snug: 1.35;
+  --lh-normal: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;        /* зарезервирован; в интерфейсе не используется */
+
+  --ls-tight: -0.011em;  /* заголовки до 20px */
+  --ls-display: -0.02em; /* крупные заголовки */
+
+  /* ---- Отступы (шаг 4px) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* ---- Радиусы ---- */
+  --radius-xs: 6px;
+  --radius-sm: 8px;      /* контролы */
+  --radius-md: 12px;     /* карточки, диалоги */
+  --radius-pill: 999px;
+
+  /* ---- Тени (холодные, мягкие) ---- */
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.05);                                        /* карточки, кнопки */
+  --shadow-2: 0 6px 16px -4px rgba(16, 24, 40, 0.10), 0 1px 3px rgba(16, 24, 40, 0.06);/* поповеры, toast, tooltip */
+  --shadow-3: 0 20px 48px -12px rgba(16, 24, 40, 0.22), 0 2px 6px rgba(16, 24, 40, 0.06);/* диалоги, drawer */
+
+  /* ---- Размеры контролов (pointer: fine) ---- */
+  --control-h: 36px;
+  --control-h-lg: 44px;
+  --hit-min: 36px;
+  --icon-size: 18px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* ---- Анимации ---- */
+  --duration-fast: 120ms;
+  --duration-base: 150ms;
+  --duration-slow: 160ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Слои ---- */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-drawer: 300;
+  --z-dialog: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* ---- Ширины панелей ---- */
+  --w-rail: 72px;
+  --w-inspector: 340px;
+  --w-drawer: 400px;
+}
+
+/* Палец: крупнее зоны нажатия */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-lg: 48px;
+    --hit-min: 44px;
+    --text-input: 16px;
+  }
+}
+
+/* Узкие экраны: панели занимают почти всю ширину */
+@media (max-width: 1279px) {
+  :root { --w-inspector: 320px; }
+}
+@media (max-width: 767px) {
+  :root { --w-inspector: 100vw; --w-drawer: 100vw; --w-rail: 64px; }
+}

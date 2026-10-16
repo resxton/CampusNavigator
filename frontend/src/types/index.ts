@@ -2,6 +2,8 @@
 
 export type NodeType = 'room' | 'stairs' | 'elevator' | 'exit' | 'corridor' | 'toilet' | 'passage';
 
+export type ExitZone = 'outside' | 'inside';
+
 export interface Point {
   id: string;        // UUID (client) or stringified DB id after save
   x: number;
@@ -10,6 +12,8 @@ export interface Point {
   node_type: NodeType;
   lat?: number;
   lon?: number;
+  shaft_id?: number | null;   // шахта лестницы/лифта (только stairs/elevator)
+  exit_zone?: ExitZone;       // класс выхода (только exit)
 }
 
 export interface Connection {
@@ -74,6 +78,8 @@ export interface PlanGraphData {
     node_type: string;
     lat?: number | null;
     lon?: number | null;
+    shaft_id?: number | null;
+    exit_zone?: ExitZone | null;
   }>;
   nav_edges: Array<{
     id: number;
@@ -100,6 +106,8 @@ export interface SavePayload {
     node_type: string;
     lat?: number | null;
     lon?: number | null;
+    shaft_id: number | null;
+    exit_zone?: ExitZone;
   }>;
   nav_edges: Array<{
     from_client_id: string;

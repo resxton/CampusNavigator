@@ -1,0 +1,62 @@
+/*
+ * Холст плана (SVGCanvas). Только токены; локальные переменные — производные от них.
+ * Маркеры и подписи рисуются в «экранных» единицах: контр-масштаб задаётся в SVGCanvas (scale(k / zoom)).
+ */
+.cv-root {
+  --cv-edge: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  --cv-edge-hover: color-mix(in srgb, var(--color-accent) 85%, transparent);
+  --cv-link: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  --cv-poly-stroke: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  --cv-casing: var(--color-surface);
+  --cv-halo: var(--color-focus-halo);
+  font-family: var(--font-sans);
+}
+
+/* ---- Узлы ---- */
+.cv-node { outline: none; }
+.cv-node-halo { fill: var(--cv-halo); opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-standard); }
+.cv-node:hover .cv-node-halo, .cv-node--selected .cv-node-halo { opacity: 1; }
+.cv-node--danger .cv-node-halo { fill: color-mix(in srgb, var(--canvas-delete) 16%, transparent); }
+.cv-pin { transition: transform var(--duration-fast) var(--ease-standard); }
+.cv-node:hover .cv-pin { transform: scale(1.14); }
+.cv-node--dim { opacity: 0.4; }
+.cv-pin-casing { fill: var(--cv-casing); opacity: 0.9; pointer-events: none; }
+.cv-pin-body { fill: var(--color-surface); stroke-width: 2; }
+.cv-dot { stroke: var(--cv-casing); stroke-width: 1.75; }
+.cv-node:hover .cv-pin-body { stroke-width: 2.4; }
+.cv-node--danger:hover .cv-pin-body, .cv-node--danger:hover .cv-dot { stroke: var(--canvas-delete); }
+.cv-ring { fill: none; pointer-events: none; }
+.cv-badge { fill: var(--canvas-bind-active); stroke: var(--cv-casing); stroke-width: 1.5; }
+
+/* ---- Подписи ---- */
+.cv-chip-bg { fill: var(--color-surface); stroke: var(--color-border-strong); stroke-width: 1; }
+.cv-chip-text { fill: var(--color-text-primary); font-size: 13px; font-weight: var(--fw-medium); font-family: var(--font-sans); }
+.cv-label--hidden { display: none; }
+.cv-label-quiet {
+  fill: var(--color-text-secondary); font-size: 13px; font-weight: var(--fw-medium); font-family: var(--font-sans);
+  paint-order: stroke; stroke: color-mix(in srgb, var(--color-surface) 88%, transparent); stroke-width: 3px; stroke-linejoin: round;
+}
+.cv-poly-label {
+  fill: color-mix(in srgb, var(--color-text-secondary) 92%, var(--color-text-primary)); font-size: 13px; font-weight: var(--fw-semibold); font-family: var(--font-sans);
+  paint-order: stroke; stroke: color-mix(in srgb, var(--color-surface) 80%, transparent); stroke-width: 3.5px; stroke-linejoin: round;
+  letter-spacing: 0.01em;
+}
+.cv-chip--measure .cv-chip-bg { stroke: color-mix(in srgb, var(--canvas-measure) 45%, var(--color-surface)); }
+.cv-chip--measure .cv-chip-text { fill: var(--canvas-measure); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+
+/* ---- Полигоны ---- */
+.cv-poly { fill: var(--color-accent); stroke: var(--cv-poly-stroke); stroke-linejoin: round; transition: fill-opacity var(--duration-fast) var(--ease-standard), stroke var(--duration-fast) var(--ease-standard); }
+.cv-poly:hover, .cv-poly--live:hover { stroke: var(--color-accent); }
+.cv-poly--live { cursor: pointer; }
+.cv-handle { fill: var(--color-surface); stroke: var(--color-accent); transition: transform var(--duration-fast) var(--ease-standard); }
+.cv-handle-wrap:hover .cv-handle { transform: scale(1.25); }
+
+/* ---- Рёбра ---- */
+.cv-edge { stroke: var(--cv-edge); fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: stroke var(--duration-fast) var(--ease-standard); }
+.cv-edge-hit:hover + .cv-edge { stroke: var(--cv-edge-hover); }
+.cv-edge-hit--delete:hover + .cv-edge { stroke: var(--canvas-delete); }
+.cv-waypoint { fill: var(--color-surface); stroke: var(--color-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-node-halo, .cv-pin, .cv-poly, .cv-edge, .cv-handle { transition: none; }
+}

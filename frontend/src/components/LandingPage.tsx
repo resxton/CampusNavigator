@@ -1,5 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getPlansTree, createCampus, createBuilding, createStructure, createFloor } from '../api';
+import {
+  Alert, Badge, Button, EmptyState, IconBack, IconChevronRight, IconLayers, IconPlus, IconRoute,
+  List, ListRow, NumberField, Skeleton, TextField,
+} from '../ui';
+import { describeCreateError, describeLoadError } from './entryErrors';
+import './entry.css';
 
 interface Floor     { id: number; name: string; sort_order: number; plan: { id: number } | null; }
 interface Structure { id: number; name: string; floors: Floor[]; }
@@ -12,29 +18,52 @@ const PRESELECT_BUILDING  = Number(_p.get('building_id'))  || null;
 const PRESELECT_STRUCTURE = Number(_p.get('structure_id')) || null;
 const PRESELECT_FLOOR     = Number(_p.get('floor_id'))     || null;
 
-// ── inline "add" row ──────────────────────────────────────────────────
+// ── inline "add" form ────────────────────────────────────────────────
 function AddRow({
+  title,
+  label,
   placeholder,
+  existing,
   onAdd,
+  withLevel,
 }: {
+  title: string;
+  label: string;
   placeholder: string;
-  onAdd: (name: string) => Promise<void>;
+  existing: string[];
+  onAdd: (name: string, level?: number | null) => Promise<void>;
+  /** Показать необязательное поле «Уровень» (для этажей). */
+  withLevel?: boolean;
 }) {
-  const [open, setOpen]   = useState(false);
-  const [name, setName]   = useState('');
-  const [busy, setBusy]   = useState(false);
-  const [err,  setErr]    = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [level, setLevel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err,  setErr]  = useState('');
 
-  const submit = async () => {
+  const close = () => { setOpen(false); setName(''); setLevel(''); setErr(''); };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed) { setErr('Введите название.'); return; }
+    if (existing.some(n => n.trim().toLowerCase() === trimmed.toLowerCase())) {
+      setErr('Такое название уже есть в списке. Укажите другое.');
+      return;
+    }
+    const levelText = level.trim().replace(',', '.');
+    const levelNum = levelText === '' ? null : Number(levelText);
+    if (withLevel && levelNum !== null && !Number.isFinite(levelNum)) {
+      setErr('Уровень — число, например 2 или 2.1. Или оставьте поле пустым.');
+      return;
+    }
     setBusy(true); setErr('');
     try {
-      await onAdd(trimmed);
-      setName(''); setOpen(false);
-    } catch (e) {
-      setErr((e as Error).message);
+      await onAdd(trimmed, withLevel ? levelNum : undefined);
+      close();
+    } catch (e2) {
+      setErr(describeCreateError(e2));
     } finally {
       setBusy(false);
     }
@@ -42,56 +71,86 @@ function AddRow({
 
   if (!open) {
     return (
-      <button
-        onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}
-        style={{
-          marginTop: 6, padding: '4px 10px',
-          border: '1px dashed #D1D5DB', borderRadius: 6,
-          background: 'transparent', color: '#6B7280',
-          fontSize: 12, cursor: 'pointer', width: '100%',
-        }}
-      >
-        + Создать
-      </button>
+      <Button className="entry-addbtn" variant="ghost" fullWidth iconLeft={<IconPlus size={18} />} onClick={() => setOpen(true)}>
+        {title}
+      </Button>
     );
   }
 
   return (
-    <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <input
-          ref={inputRef}
-          value={name}
-          onChange={e => setName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { setOpen(false); setName(''); } }}
-          placeholder={placeholder}
-          style={{
-            flex: 1, padding: '6px 10px',
-            border: '1px solid #2563EB', borderRadius: 6,
-            fontSize: 13, outline: 'none',
-          }}
+    <form className="entry-add" onSubmit={submit} onKeyDown={e => { if (e.key === 'Escape') close(); }} noValidate>
+      <TextField
+        label={label}
+        placeholder={placeholder}
+        value={name}
+        autoFocus
+        error={err || undefined}
+        onChange={e => { setName(e.target.value); if (err) setErr(''); }}
+      />
+      {withLevel && (
+        <NumberField
+          label="Уровень (необязательно)"
+          step={0.1}
+          placeholder="из названия"
+          value={level}
+          hint="1, 2, 2.1 — антресоль между 2 и 3, −1 — подвал. Пусто — уровень определяется из названия."
+          onChange={e => { setLevel(e.target.value); if (err) setErr(''); }}
         />
-        <button
-          onClick={submit}
-          disabled={busy || !name.trim()}
-          style={{
-            padding: '6px 12px', border: 'none', borderRadius: 6,
-            background: name.trim() ? '#2563EB' : '#E5E7EB',
-            color: name.trim() ? '#fff' : '#9CA3AF',
-            fontSize: 13, fontWeight: 600, cursor: 'pointer',
-          }}
-        >
-          {busy ? '…' : 'Создать'}
-        </button>
-        <button
-          onClick={() => { setOpen(false); setName(''); setErr(''); }}
-          style={{ padding: '6px 8px', border: '1px solid #E5E7EB', borderRadius: 6, background: '#fff', color: '#6B7280', fontSize: 13, cursor: 'pointer' }}
-        >
-          ✕
-        </button>
+      )}
+      <div className="entry-add__actions">
+        <Button type="submit" variant="primary" loading={busy}>Создать</Button>
+        <Button variant="ghost" onClick={close} disabled={busy}>Отмена</Button>
       </div>
-      {err && <span style={{ fontSize: 11, color: '#DC2626' }}>{err}</span>}
-    </div>
+    </form>
+  );
+}
+
+// ── one level column ─────────────────────────────────────────────────
+interface Item { id: number; name: string; badge?: string; }
+
+function LevelColumn({
+  title, state, hint, items, selectedId, onSelect, emptyTitle, emptyDesc, add,
+}: {
+  title: string;
+  state: 'active' | 'inactive';
+  hint?: string;
+  items: Item[];
+  selectedId: number | '';
+  onSelect: (id: number) => void;
+  emptyTitle: string;
+  emptyDesc: string;
+  add?: React.ReactNode;
+}) {
+  return (
+    <section className={`entry-col is-${state}`} aria-labelledby={`entry-col-${title}`}>
+      <h2 className="entry-col__title" id={`entry-col-${title}`}>
+        {title}
+        {!hint && items.length > 0 && <span className="entry-col__count">{items.length}</span>}
+      </h2>
+      {hint ? (
+        <p className="entry-col__hint">{hint}</p>
+      ) : (
+        <>
+          {items.length === 0 ? (
+            <EmptyState icon={<IconLayers size={24} />} title={emptyTitle} description={emptyDesc} />
+          ) : (
+            <List>
+              {items.map(it => (
+                <ListRow
+                  key={it.id}
+                  title={it.name}
+                  meta={it.badge && <Badge tone="warning">{it.badge}</Badge>}
+                  selected={it.id === selectedId}
+                  chevron={title !== 'Этаж'}
+                  onClick={() => onSelect(it.id)}
+                />
+              ))}
+            </List>
+          )}
+          {add}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -106,8 +165,9 @@ export const LandingPage: React.FC = () => {
   const [structureId, setStructureId] = useState<number | ''>('');
   const [floorId,     setFloorId]     = useState<number | ''>('');
 
-  const loadTree = (preselect?: number | null) =>
-    getPlansTree()
+  const loadTree = (preselect?: number | null) => {
+    setError(null);
+    return getPlansTree()
       .then(data => {
         const typed = data as unknown as Campus[];
         setTree(typed);
@@ -168,7 +228,8 @@ export const LandingPage: React.FC = () => {
           if (campus) setCampusId(campus.id);
         }
       })
-      .catch(e => { setError((e as Error).message); setLoading(false); });
+      .catch(e => { setError(describeLoadError(e)); setLoading(false); });
+  };
 
   useEffect(() => { loadTree(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -181,142 +242,204 @@ export const LandingPage: React.FC = () => {
   const handleBuilding  = (id: number | '') => { setBuildingId(id); setStructureId(''); setFloorId(''); };
   const handleStructure = (id: number | '') => { setStructureId(id); setFloorId(''); };
 
-  // ── styles ──────────────────────────────────────────────────────────
-  const selectStyle: React.CSSProperties = {
-    width: '100%', padding: '9px 12px',
-    border: '1px solid #D1D5DB', borderRadius: 8,
-    fontSize: 14, color: '#111827', background: '#fff',
-    appearance: 'none',
-    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7280' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
-    backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
-    cursor: 'pointer', outline: 'none',
+
+  const level = campusId === '' ? 0 : buildingId === '' ? 1 : structureId === '' ? 2 : 3;
+  const goLevel = (l: number) => {
+    if (l <= 0) handleCampus('');
+    else if (l === 1) handleBuilding('');
+    else if (l === 2) handleStructure('');
+    else setFloorId('');
   };
-  const disabledSelect: React.CSSProperties = { ...selectStyle, background: '#F9FAFB', color: '#9CA3AF', cursor: 'not-allowed' };
-  const labelStyle: React.CSSProperties = {
-    fontSize: 12, fontWeight: 600, color: '#6B7280',
-    textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6, display: 'block',
-  };
+  const steps = [
+    { name: 'Кампус', value: campus?.name },
+    { name: 'Здание', value: building?.name },
+    { name: 'Строение', value: structure?.name },
+    { name: 'Этаж', value: floor?.name },
+  ];
+  const sortedFloors = (structure?.floors ?? []).slice().sort((a, b) => {
+    const na = parseInt(a.name.match(/\d+/)?.[0] ?? '0', 10);
+    const nb = parseInt(b.name.match(/\d+/)?.[0] ?? '0', 10);
+    return nb - na;
+  });
+  const st = (l: number): 'active' | 'inactive' => (l === level ? 'active' : 'inactive');
+  const hintFor = (l: number, prev: string) => (level < l ? `Сначала выберите ${prev}.` : undefined);
 
   return (
-    <div style={{
-      minHeight: '100vh', background: '#F3F4F6',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    }}>
-      <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.10)', padding: '40px 44px', width: 480, maxWidth: '90vw' }}>
+    <main className="entry-page">
+      <div className="entry-wrap">
+        <header className="entry-head">
+          <h1>Редактор планов этажей</h1>
+          <p>Выберите этаж, который хотите редактировать.</p>
+        </header>
 
-        <div style={{ marginBottom: 32 }}>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#111827', marginBottom: 6 }}>Редактор планов этажей</div>
-          <div style={{ fontSize: 14, color: '#6B7280' }}>Выберите этаж для редактирования</div>
-        </div>
-
-        {loading && <div style={{ color: '#6B7280', fontSize: 14, textAlign: 'center', padding: '24px 0' }}>Загрузка структуры…</div>}
-        {error   && <div style={{ color: '#DC2626', fontSize: 13, background: '#FEF2F2', padding: '10px 14px', borderRadius: 8, marginBottom: 24 }}>Ошибка: {error}</div>}
-
-        {!loading && !error && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
-            {/* Campus */}
-            <div>
-              <span style={labelStyle}>Кампус</span>
-              <select style={selectStyle} value={campusId} onChange={e => handleCampus(Number(e.target.value) || '')}>
-                <option value="">— выберите кампус —</option>
-                {tree.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-              <AddRow
-                placeholder="Название кампуса"
-                onAdd={async name => {
-                  const created = await createCampus(name);
-                  await loadTree();
-                  setCampusId(created.id); setBuildingId(''); setStructureId(''); setFloorId('');
-                }}
-              />
-            </div>
-
-            {/* Building */}
-            <div>
-              <span style={labelStyle}>Корпус</span>
-              <select style={campus ? selectStyle : disabledSelect} disabled={!campus} value={buildingId} onChange={e => handleBuilding(Number(e.target.value) || '')}>
-                <option value="">— выберите корпус —</option>
-                {campus?.buildings.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              {campus && (
-                <AddRow
-                  placeholder="Название корпуса"
-                  onAdd={async name => {
-                    const created = await createBuilding(campus.id, name);
-                    await loadTree();
-                    setBuildingId(created.id); setStructureId(''); setFloorId('');
-                  }}
-                />
-              )}
-            </div>
-
-            {/* Structure */}
-            <div>
-              <span style={labelStyle}>Секция / строение</span>
-              <select style={building ? selectStyle : disabledSelect} disabled={!building} value={structureId} onChange={e => handleStructure(Number(e.target.value) || '')}>
-                <option value="">— выберите секцию —</option>
-                {building?.structures.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              {building && (
-                <AddRow
-                  placeholder="Название секции"
-                  onAdd={async name => {
-                    const created = await createStructure(building.id, name);
-                    await loadTree();
-                    setStructureId(created.id); setFloorId('');
-                  }}
-                />
-              )}
-            </div>
-
-            {/* Floor */}
-            <div>
-              <span style={labelStyle}>Этаж</span>
-              <select style={structure ? selectStyle : disabledSelect} disabled={!structure} value={floorId} onChange={e => setFloorId(Number(e.target.value) || '')}>
-                <option value="">— выберите этаж —</option>
-                {structure?.floors
-                  .slice().sort((a, b) => {
-                    const na = parseInt(a.name.match(/\d+/)?.[0] ?? '0', 10);
-                    const nb = parseInt(b.name.match(/\d+/)?.[0] ?? '0', 10);
-                    return nb - na;
-                  })
-                  .map(f => <option key={f.id} value={f.id}>{f.name}{f.plan ? '' : ' (нет плана)'}</option>)
-                }
-              </select>
-              {structure && (
-                <AddRow
-                  placeholder="Название этажа"
-                  onAdd={async name => {
-                    const nextOrder = Math.max(0, ...((structure.floors.map(f => f.sort_order)))) + 1;
-                    const created = await createFloor(structure.id, name, nextOrder);
-                    await loadTree(created.id);
-                  }}
-                />
-              )}
-            </div>
-
-            {/* Open button */}
-            <button
-              onClick={() => { if (floorId) window.location.href = `?floor_id=${floorId}`; }}
-              disabled={!floorId}
-              style={{
-                marginTop: 8, padding: '11px 0', width: '100%',
-                border: 'none', borderRadius: 8,
-                background: floorId ? '#2563EB' : '#E5E7EB',
-                color: floorId ? '#fff' : '#9CA3AF',
-                fontSize: 15, fontWeight: 600,
-                cursor: floorId ? 'pointer' : 'not-allowed',
-                transition: 'background 0.15s',
-              }}
-            >
-              {floor ? `Открыть «${floor.name}»` : 'Открыть редактор'}
-            </button>
-
+        {loading && (
+          <div className="entry-loading entry-board" role="status" aria-label="Загрузка структуры…">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="entry-loading__col">
+                <Skeleton height={16} width="40%" />
+                <Skeleton height={36} radius={8} />
+                <Skeleton height={36} radius={8} />
+                <Skeleton height={36} radius={8} />
+              </div>
+            ))}
           </div>
         )}
+
+        {error && (
+          <Alert
+            tone="danger"
+            title="Не удалось загрузить список"
+            actions={<Button variant="secondary" onClick={() => { setLoading(true); loadTree(); }}>Повторить</Button>}
+          >
+            {error}
+          </Alert>
+        )}
+
+        {!loading && !error && (
+          <>
+            <nav aria-label="Шаги выбора">
+              <ol className="entry-steps">
+                {steps.map((s, i) => {
+                  const done = i < level;
+                  const current = i === level;
+                  return (
+                    <li key={s.name} className="entry-step-item">
+                      {done ? (
+                        <button type="button" className="entry-step entry-step--done" onClick={() => goLevel(i)}
+                          aria-label={`${s.name}: ${s.value}. Изменить`}>
+                          {s.value}
+                        </button>
+                      ) : (
+                        <span className={`entry-step${current ? ' entry-step--current' : ''}`} aria-current={current ? 'step' : undefined}>
+                          {s.name}
+                        </span>
+                      )}
+                      {i < steps.length - 1 && <span className="entry-step__sep" aria-hidden="true"><IconChevronRight size={16} /></span>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+
+            {level > 0 && (
+              <Button className="entry-back" variant="ghost" iconLeft={<IconBack size={18} />} onClick={() => goLevel(level - 1)}>
+                Назад
+              </Button>
+            )}
+
+            <div className="entry-board">
+            <div className="entry-cols">
+              <LevelColumn
+                title="Кампус"
+                state={st(0)}
+                items={tree}
+                selectedId={campusId}
+                onSelect={handleCampus}
+                emptyTitle="Кампусов пока нет"
+                emptyDesc="Создайте первый кампус, чтобы начать."
+                add={
+                  <AddRow
+                    title="Создать кампус"
+                    label="Название кампуса"
+                    placeholder="Например, Главный кампус"
+                    existing={tree.map(c => c.name)}
+                    onAdd={async name => {
+                      const created = await createCampus(name);
+                      await loadTree();
+                      setCampusId(created.id); setBuildingId(''); setStructureId(''); setFloorId('');
+                    }}
+                  />
+                }
+              />
+              <LevelColumn
+                title="Здание"
+                state={st(1)}
+                hint={hintFor(1, 'кампус')}
+                items={campus?.buildings ?? []}
+                selectedId={buildingId}
+                onSelect={handleBuilding}
+                emptyTitle="Зданий пока нет"
+                emptyDesc="Создайте здание в выбранном кампусе."
+                add={campus && (
+                  <AddRow
+                    title="Создать здание"
+                    label="Название здания"
+                    placeholder="Например, Корпус А"
+                    existing={campus.buildings.map(b => b.name)}
+                    onAdd={async name => {
+                      const created = await createBuilding(campus.id, name);
+                      await loadTree();
+                      setBuildingId(created.id); setStructureId(''); setFloorId('');
+                    }}
+                  />
+                )}
+              />
+              <LevelColumn
+                title="Строение"
+                state={st(2)}
+                hint={hintFor(2, 'здание')}
+                items={building?.structures ?? []}
+                selectedId={structureId}
+                onSelect={handleStructure}
+                emptyTitle="Строений пока нет"
+                emptyDesc="Создайте секцию или строение в выбранном здании."
+                add={building && (
+                  <AddRow
+                    title="Создать строение"
+                    label="Название секции или строения"
+                    placeholder="Например, Секция 1"
+                    existing={building.structures.map(s => s.name)}
+                    onAdd={async name => {
+                      const created = await createStructure(building.id, name);
+                      await loadTree();
+                      setStructureId(created.id); setFloorId('');
+                    }}
+                  />
+                )}
+              />
+              <LevelColumn
+                title="Этаж"
+                state={st(3)}
+                hint={hintFor(3, 'строение')}
+                items={sortedFloors.map(f => ({ id: f.id, name: f.name, badge: f.plan ? undefined : 'Нет плана' }))}
+                selectedId={floorId}
+                onSelect={setFloorId}
+                emptyTitle="Этажей пока нет"
+                emptyDesc="Создайте первый этаж в выбранном строении."
+                add={structure && (
+                  <AddRow
+                    title="Создать этаж"
+                    label="Название этажа"
+                    placeholder="Например, 1 этаж"
+                    existing={structure.floors.map(f => f.name)}
+                    withLevel
+                    onAdd={async (name, level) => {
+                      const nextOrder = Math.max(0, ...((structure.floors.map(f => f.sort_order)))) + 1;
+                      const created = await createFloor(structure.id, name, nextOrder, level);
+                      await loadTree(created.id);
+                    }}
+                  />
+                )}
+              />
+            </div>
+            </div>
+
+            <div className="entry-open">
+              <p className="entry-open__text">
+                {floor ? <>Выбран этаж: <strong>{floor.name}</strong></> : 'Выберите этаж, чтобы открыть редактор.'}
+              </p>
+              <Button
+                variant="primary"
+                iconLeft={<IconRoute size={18} />}
+                disabled={!floorId}
+                onClick={() => { if (floorId) window.location.href = `?floor_id=${floorId}`; }}
+              >
+                {floor ? `Открыть «${floor.name}»` : 'Открыть редактор'}
+              </Button>
+            </div>
+          </>
+        )}
       </div>
-    </div>
+    </main>
   );
 };

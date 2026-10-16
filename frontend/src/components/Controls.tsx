@@ -1,143 +1,137 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { loadPlanGraph, savePlanGraph } from '../api';
+import {
+  Badge, Button, Dialog, IconBack, IconButton, IconDownload, IconError, IconHelp, IconInfo,
+  IconLayers, IconLink, IconRedo, IconRoute, IconRuler, IconSave, IconTrash, IconUndo, IconCheck,
+  Spinner, Tooltip, cx, useBreakpoint,
+} from '../ui';
+import { PopoverMenu, MenuItem, MenuSeparator } from './PopoverMenu';
 
-// ── Reusable header button ────────────────────────────────────────────────────
+// ── Save status ───────────────────────────────────────────────────────────────
 
-function HBtn({
-  children, onClick, disabled = false, danger = false, title, iconOnly = false,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  title?: string;
-  iconOnly?: boolean;
-}) {
-  const [hovered, setHovered] = useState(false);
+type SaveKind = 'idle' | 'saving' | 'error';
+type OpKind = 'save' | 'load';
+
+interface SaveStatusProps {
+  kind: SaveKind;
+  dirty: boolean;
+  op: OpKind;
+  message: string;
+  onRetry: () => void;
+}
+
+/** Тихий индикатор: цветная точка + короткая подпись. На телефоне подпись видна только скринридеру. */
+function SaveStatus({ kind, dirty, op, message, onRetry }: SaveStatusProps) {
+  let tone: 'ok' | 'warn' | 'busy' | 'error' = 'ok';
+  let text = 'Сохранено';
+  if (kind === 'saving') {
+    tone = 'busy';
+    text = op === 'load' ? 'Загрузка…' : 'Сохранение…';
+  } else if (kind === 'error') {
+    tone = 'error';
+    text = op === 'load' ? 'Не удалось загрузить' : 'Не удалось сохранить';
+  } else if (dirty) {
+    tone = 'warn';
+    text = 'Есть изменения';
+  }
   return (
-    <button
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      title={title}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        height: 30,
-        padding: iconOnly ? '0 7px' : '0 10px',
-        border: `1px solid ${disabled ? '#E5E7EB' : danger ? '#FCA5A5' : '#D1D5DB'}`,
-        borderRadius: 5,
-        background: disabled ? '#F9FAFB'
-          : danger && hovered ? '#FEF2F2'
-          : hovered ? '#F3F4F6'
-          : '#FFFFFF',
-        color: disabled ? '#9CA3AF' : danger ? '#DC2626' : '#374151',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        fontSize: 13, fontWeight: 500,
-        display: 'inline-flex', alignItems: 'center', gap: 5,
-        whiteSpace: 'nowrap' as const,
-        transition: 'background 0.12s',
-        userSelect: 'none' as const,
-      }}
-    >
-      {children}
-    </button>
+    <div className={cx('ed-status', `ed-status--${tone}`)}>
+      <span role="status" aria-live="polite" className="ed-status__text" title={kind === 'error' ? message : text}>
+        {tone === 'busy' ? <Spinner size={14} label="" /> : tone === 'error' ? <IconError size={16} /> : <span className="ed-status__dot" aria-hidden="true" />}
+        <span className="ed-status__label">{text}</span>
+      </span>
+      {kind === 'error' && <Button variant="danger" onClick={onRetry}>Повторить</Button>}
+    </div>
   );
 }
 
-// ── SVG icons (16 × 16) ───────────────────────────────────────────────────────
-
-const S = 16;
-
-function IcoBack() {
+function IconMore({ size = 18 }: { size?: number }) {
   return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M11 8H5M8 5l-3 3 3 3"
-        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" />
     </svg>
   );
 }
 
-function IcoUndo() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M3.5 7h7a3 3 0 0 1 0 6H7"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M6 4.5L3.5 7l2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+// ── Hotkey helpers ────────────────────────────────────────────────────────────
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+
+function isTypingTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }
 
-function IcoRedo() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M12.5 7H5.5a3 3 0 0 0 0 6H9"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M10 4.5l2.5 2.5-2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+// ── Controls (header) ─────────────────────────────────────────────────────────
+
+interface ControlsProps {
+  planId: number;
+  /** Хлебные крошки (рендерятся в App, чтобы не менять их props). */
+  breadcrumbs: React.ReactNode;
+  issuesCount: number;
+  showValidation: boolean;
+  onToggleValidation: () => void;
+  showRoutePreview: boolean;
+  onToggleRoutePreview: () => void;
+  onOpenCrossFloor: () => void;
+  onOpenOutdoor: () => void;
+  onShowHints: () => void;
 }
 
-function IcoSave() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M8 3v7M5.5 7.5L8 10l2.5-2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IcoLoad() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M8 13V6M5.5 8.5L8 6l2.5 2.5"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 11v1.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V11"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IcoTrash() {
-  return (
-    <svg width={S} height={S} viewBox="0 0 16 16" fill="none">
-      <path d="M4 5h8M6.5 5V3.5h3V5M5 5l.5 8h5l.5-8"
-        stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const divider = (
-  <div style={{ width: 1, height: 20, background: '#E5E7EB', flexShrink: 0 }} />
-);
-
-// ── Controls component ────────────────────────────────────────────────────────
-
-interface ControlsProps { planId: number; }
-
-export const Controls: React.FC<ControlsProps> = ({ planId }) => {
-  const { undo, redo, clear, exportForServer, loadFromServer, historyIndex, history } = useEditorStore();
+export const Controls: React.FC<ControlsProps> = ({
+  planId, breadcrumbs, issuesCount, showValidation, onToggleValidation,
+  showRoutePreview, onToggleRoutePreview, onOpenCrossFloor, onOpenOutdoor, onShowHints,
+}) => {
+  const {
+    undo, redo, clear, autoConnectRoomsToCorridor, exportForServer, loadFromServer, historyIndex, history,
+    points, connections, polygons, settings, realWidth, realHeight, resolution,
+  } = useEditorStore();
+  const bp = useBreakpoint();
+  const wide = bp === 'desktop' || bp === 'compact';
 
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
 
+  // «Сохранено» = содержимое совпадает со снимком, взятым при загрузке/сохранении.
+  const snapshot = () => JSON.stringify(useEditorStore.getState().exportForServer());
+  const [savedSig, setSavedSig] = useState<string>(snapshot);
+  const currentSig = useMemo(
+    () => JSON.stringify(exportForServer()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [points, connections, polygons, settings, realWidth, realHeight, resolution],
+  );
+  const dirty = currentSig !== savedSig;
+
+  const [kind, setKind] = useState<SaveKind>('idle');
+  const [op, setOp] = useState<OpKind>('save');
+  const [message, setMessage] = useState('');
+  const [showInfo, setShowInfo] = useState(false);
+
   const handleLoad = async () => {
+    if (dirty && !window.confirm('Несохранённые изменения будут потеряны. Загрузить план с сервера?')) return;
+    setOp('load'); setKind('saving');
     try {
       loadFromServer(await loadPlanGraph(planId));
+      setSavedSig(snapshot());
+      setKind('idle');
     } catch (err) {
-      alert(`Ошибка загрузки: ${(err as Error).message}`);
+      setMessage((err as Error).message);
+      setKind('error');
     }
   };
 
   const handleSave = async () => {
+    setOp('save'); setKind('saving');
     try {
       loadFromServer(await savePlanGraph(planId, exportForServer()));
+      setSavedSig(snapshot());
+      setKind('idle');
     } catch (err) {
-      alert(`Ошибка сохранения: ${(err as Error).message}`);
+      setMessage((err as Error).message);
+      setKind('error');
     }
   };
 
@@ -145,39 +139,132 @@ export const Controls: React.FC<ControlsProps> = ({ planId }) => {
     if (window.confirm('Очистить всё? Это действие нельзя отменить.')) clear();
   };
 
+  // Ctrl/Cmd+Z — отменить, Ctrl/Cmd+Shift+Z или Ctrl+Y — повторить (не в полях ввода).
+  const hotkeys = useRef({ undo, redo });
+  hotkeys.current = { undo, redo };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); hotkeys.current.undo(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); hotkeys.current.redo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const saving = kind === 'saving';
+
+  /** Вторичное действие шапки: иконка + текст; на узкой шапке остаётся иконка (подпись — в подсказке). */
+  const action = (
+    label: string, tip: string, icon: React.ReactNode, onClick: () => void,
+    opts: { pressed?: boolean; badge?: React.ReactNode; ariaLabel?: string } = {},
+  ) => (
+    <Tooltip content={tip}>
+      <Button
+        variant={opts.pressed ? 'subtle' : 'ghost'}
+        className="ed-act"
+        aria-pressed={opts.pressed}
+        aria-label={opts.ariaLabel ?? label}
+        iconLeft={icon}
+        onClick={onClick}
+      >
+        <span className="ed-act__label">{label}</span>
+        {opts.badge}
+      </Button>
+    </Tooltip>
+  );
+
+  const validationBtn = action(
+    'Проверка плана', 'Найти ошибки и пропуски на плане', <IconCheck />, onToggleValidation,
+    {
+      pressed: showValidation,
+      ariaLabel: issuesCount > 0 ? `Проверка плана, проблем: ${issuesCount}` : 'Проверка плана',
+      badge: issuesCount > 0 ? <Badge tone="danger">{issuesCount}</Badge> : undefined,
+    },
+  );
+  const routeBtn = action('Маршрут', 'Построить маршрут между двумя точками и посмотреть его на плане', <IconRoute />, onToggleRoutePreview, { pressed: showRoutePreview });
+  const crossBtn = action('Связи между этажами', 'Лестницы и лифты, соединяющие этажи', <IconLayers />, onOpenCrossFloor);
+  const outdoorBtn = action('Уличные переходы', 'Расстояния между выходами для маршрутов по улице', <IconRuler />, onOpenOutdoor);
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <HBtn onClick={() => { window.location.href = `?view=select&floor_id=${planId}`; }}
-        title="Выбрать другой этаж" iconOnly>
-        <IcoBack />
-      </HBtn>
+    <header className="ed-head">
+      <div className="ed-head__row">
+        <Button
+          variant="ghost"
+          className="ed-head__back"
+          iconLeft={<IconBack />}
+          onClick={() => { window.location.href = `?view=select&floor_id=${planId}`; }}
+          title="Вернуться к выбору этажа"
+        >
+          Назад
+        </Button>
 
-      {divider}
+        <div className="ed-head__crumbs">{breadcrumbs}</div>
 
-      <HBtn onClick={undo} disabled={!canUndo} title="Отменить (Ctrl+Z)" iconOnly>
-        <IcoUndo />
-      </HBtn>
-      <HBtn onClick={redo} disabled={!canRedo} title="Повторить (Ctrl+Y)" iconOnly>
-        <IcoRedo />
-      </HBtn>
+        <SaveStatus kind={kind} dirty={dirty} op={op} message={message} onRetry={op === 'load' ? handleLoad : handleSave} />
 
-      {divider}
+        <span className="ed-head__break" aria-hidden="true" />
 
-      <HBtn onClick={handleSave} title={`Сохранить план #${planId} на сервере`}>
-        <IcoSave />
-        Сохранить
-      </HBtn>
-      <HBtn onClick={handleLoad} title={`Загрузить план #${planId} с сервера`}>
-        <IcoLoad />
-        Загрузить
-      </HBtn>
+        <div className="ed-head__group" role="group" aria-label="История изменений">
+          <IconButton label={`Отменить (${MOD}+Z)`} icon={<IconUndo />} onClick={undo} disabled={!canUndo} />
+          <IconButton label={`Повторить (${MOD}+Shift+Z)`} icon={<IconRedo />} onClick={redo} disabled={!canRedo} />
+        </div>
 
-      {divider}
+        <span className="ed-head__sep" aria-hidden="true" />
 
-      <HBtn onClick={handleClear} danger title="Очистить всё">
-        <IcoTrash />
-        Очистить
-      </HBtn>
-    </div>
+        <div className="ed-head__group" role="toolbar" aria-label="Действия с планом">
+          {validationBtn}
+          {wide && routeBtn}
+          {wide && crossBtn}
+          {bp === 'desktop' && outdoorBtn}
+          <PopoverMenu label="Ещё" menuLabel="Ещё" icon={<IconMore />} iconOnly variant="ghost" align="end">
+            {!wide && (
+              <>
+                <MenuItem icon={<IconRoute size={20} />} onSelect={onToggleRoutePreview}>
+                  {showRoutePreview ? 'Закрыть проверку маршрута' : 'Проверить маршрут'}
+                </MenuItem>
+                <MenuItem icon={<IconLayers size={20} />} onSelect={onOpenCrossFloor}>Связи между этажами</MenuItem>
+                <MenuSeparator />
+              </>
+            )}
+            {bp !== 'desktop' && <MenuItem icon={<IconRuler size={20} />} onSelect={onOpenOutdoor}>Уличные переходы</MenuItem>}
+            <MenuItem icon={<IconLink size={20} />} onSelect={autoConnectRoomsToCorridor}>Соединить комнаты с коридором</MenuItem>
+            <MenuItem icon={<IconInfo size={20} />} onSelect={() => setShowInfo(true)}>Сведения о плане</MenuItem>
+            <MenuItem icon={<IconHelp size={20} />} onSelect={onShowHints}>Показать подсказки по управлению</MenuItem>
+            <MenuItem icon={<IconDownload size={20} />} onSelect={handleLoad}>Загрузить сохранённый план</MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={<IconTrash size={20} />} danger onSelect={handleClear}>Очистить план</MenuItem>
+          </PopoverMenu>
+        </div>
+
+        <Button
+          variant="primary"
+          className="ed-head__save"
+          iconLeft={<IconSave />}
+          loading={saving && op === 'save'}
+          disabled={saving}
+          onClick={handleSave}
+          title={`Сохранить план на сервере (план №${planId})`}
+        >
+          Сохранить
+        </Button>
+      </div>
+
+      <Dialog
+        open={showInfo}
+        onClose={() => setShowInfo(false)}
+        title="Сведения о плане"
+        size="sm"
+        footer={<Button variant="primary" onClick={() => setShowInfo(false)}>Понятно</Button>}
+      >
+        <dl className="ed-info">
+          <dt>Номер плана</dt><dd>{planId}</dd>
+          <dt>Размер в метрах</dt><dd>{realWidth} × {realHeight} м</dd>
+          <dt>Масштаб</dt><dd>{resolution} пикселей на метр</dd>
+          <dt>Размер холста</dt><dd>{(realWidth * resolution).toFixed(0)} × {(realHeight * resolution).toFixed(0)} пикселей</dd>
+        </dl>
+      </Dialog>
+    </header>
   );
 };

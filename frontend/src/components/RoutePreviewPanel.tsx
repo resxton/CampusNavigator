@@ -1,11 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   buildRoutePreview,
   PreviewObject,
   RoutePreviewResponse,
   searchObjectsPreview,
 } from '../api';
-import { HEADER_HEIGHT } from '../constants';
+import {
+  Alert, Badge, Button, IconBack, IconCheckCircle, IconChevronDown, IconChevronRight, IconChevronUp,
+  IconInfo, IconRoute, Spinner, TextField,
+} from '../ui';
+import { FloatPanel } from './panelParts';
+import './panels.css';
 
 export interface RouteOverlay {
   polyline: Array<{ x: number; y: number }>;
@@ -28,7 +33,11 @@ function SearchField({ label, value, onChange }: SearchFieldProps) {
   const [text, setText] = useState(value?.name ?? '');
   const [suggestions, setSuggestions] = useState<PreviewObject[]>([]);
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [active, setActive] = useState(-1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listId = useId();
 
   useEffect(() => {
     setText(value?.name ?? '');
@@ -38,14 +47,19 @@ function SearchField({ label, value, onChange }: SearchFieldProps) {
     const q = e.target.value;
     setText(q);
     onChange(null);
+    setActive(-1);
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (!q.trim()) { setSuggestions([]); setOpen(false); return; }
+    if (!q.trim()) { setSuggestions([]); setOpen(false); setSearched(false); return; }
+    setSearching(true);
     timerRef.current = setTimeout(async () => {
       try {
         const res = await searchObjectsPreview(q);
         setSuggestions(res.slice(0, 8));
-        setOpen(res.length > 0);
-      } catch { /* ignore */ }
+        setSearched(true);
+        setOpen(true);
+      } catch { /* ignore */ } finally {
+        setSearching(false);
+      }
     }, 280);
   };
 
@@ -54,52 +68,70 @@ function SearchField({ label, value, onChange }: SearchFieldProps) {
     setText(obj.name);
     setSuggestions([]);
     setOpen(false);
+    setSearched(false);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(i + 1, suggestions.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(i - 1, 0)); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); select(suggestions[active]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
   };
 
   return (
-    <div style={{ position: 'relative' }}>
-      <div style={{ fontSize: 11, color: '#6B7280', marginBottom: 3 }}>{label}</div>
-      <input
+    <div className="pn-stack pn-stack--tight">
+      <TextField
+        label={label}
+        type="search"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+        autoComplete="off"
         value={text}
         onChange={handleChange}
+        onKeyDown={onKeyDown}
         onFocus={() => suggestions.length > 0 && setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        placeholder="Название помещения…"
-        style={{
-          width: '100%', padding: '7px 10px', fontSize: 13,
-          border: '1px solid #D1D5DB', borderRadius: 6,
-          outline: 'none', boxSizing: 'border-box',
-        }}
+        placeholder="Название помещения или выхода"
+        hint={value ? `${value.floor_name}, ${value.building_name}` : 'Начните вводить название и выберите из списка'}
       />
-      {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 2px)', left: 0, right: 0,
-          background: '#fff', border: '1px solid #E5E7EB', borderRadius: 6,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.12)', zIndex: 2000,
-          maxHeight: 200, overflowY: 'auto',
-        }}>
-          {suggestions.map(s => (
-            <button
-              key={s.id}
-              onMouseDown={() => select(s)}
-              style={{
-                display: 'block', width: '100%', textAlign: 'left',
-                padding: '6px 10px', border: 'none', background: 'transparent',
-                cursor: 'pointer', fontSize: 13,
-              }}
-              onMouseEnter={e => (e.currentTarget.style.background = '#F3F4F6')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-            >
-              <span style={{ fontWeight: 500 }}>{s.name}</span>
-              <span style={{ color: '#9CA3AF', marginLeft: 6, fontSize: 11 }}>
-                {s.floor_name}
-              </span>
-            </button>
-          ))}
-        </div>
+      {searching && <div className="pn-row pn-muted" role="status"><Spinner size={18} label="" /> Ищем…</div>}
+      {open && !searching && (
+        suggestions.length === 0 ? (
+          searched && <div className="pn-suggest__note">Ничего не найдено. Проверьте написание.</div>
+        ) : (
+          <ul id={listId} role="listbox" aria-label={`Варианты: ${label}`} className="pn-suggest">
+            {suggestions.map((s, i) => (
+              <li key={`${s.kind}-${s.id}`} role="presentation">
+                <button
+                  type="button"
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  className={`pn-suggest__item${i === active ? ' is-active' : ''}`}
+                  onClick={() => select(s)}
+                >
+                  <span className="pn-suggest__name">{s.name}</span>
+                  <span className="pn-suggest__meta">{s.floor_name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
       )}
     </div>
   );
+}
+
+/** Значок направления по тексту шага (текст приходит с сервера). */
+function stepIcon(instruction: string) {
+  const t = instruction.toLowerCase();
+  if (/лев/.test(t)) return <IconBack size={22} />;
+  if (/прав/.test(t)) return <IconChevronRight size={22} />;
+  if (/вверх|подним|на\s+\d+\s+этаж/.test(t) && !/вниз|спуст/.test(t)) return <IconChevronUp size={22} />;
+  if (/вниз|спуст/.test(t)) return <IconChevronDown size={22} />;
+  return <IconRoute size={22} />;
 }
 
 export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Props) {
@@ -128,7 +160,7 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
       setResult(r);
       onRouteChange(buildOverlay(r));
     } catch (e) {
-      setError((e as Error).message);
+      setError(`Не удалось построить маршрут: ${(e as Error).message}`);
       onRouteChange(null);
     } finally {
       setLoading(false);
@@ -147,73 +179,71 @@ export function RoutePreviewPanel({ currentPlanId, onRouteChange, onClose }: Pro
   const otherFloors = result?.segments.filter(s => s.plan_id !== currentPlanId) ?? [];
 
   return (
-    <div style={{
-      position: 'absolute', top: HEADER_HEIGHT + 8, right: 260, zIndex: 500,
-      width: 280, background: '#fff', borderRadius: 10,
-      border: '1px solid #E5E7EB', boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
-      padding: 14, display: 'flex', flexDirection: 'column', gap: 10,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontWeight: 600, fontSize: 13 }}>Проверка маршрута</span>
-        <button
-          onClick={() => { clear(); onClose(); }}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#6B7280', lineHeight: 1 }}
-        >
-          ✕
-        </button>
-      </div>
+    <FloatPanel
+      title="Проверка маршрута"
+      onClose={() => { clear(); onClose(); }}
+      footer={
+        <>
+          <Button variant="primary" iconLeft={<IconRoute size={20} />} onClick={check} disabled={!from || !to} loading={loading}>
+            {loading ? 'Строим…' : 'Построить маршрут'}
+          </Button>
+          {(result || from || to) && <Button variant="ghost" onClick={clear}>Очистить</Button>}
+        </>
+      }
+    >
+      <p className="pn-lead">Проверьте, как посетитель пройдёт от одного места к другому.</p>
 
       <SearchField label="Откуда" value={from} onChange={setFrom} />
-      <SearchField label="Куда"   value={to}   onChange={setTo} />
+      <SearchField label="Куда" value={to} onChange={setTo} />
 
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button
-          onClick={check}
-          disabled={!from || !to || loading}
-          style={{
-            flex: 1, padding: '7px 0', fontSize: 13, fontWeight: 600,
-            background: (!from || !to || loading) ? '#E5E7EB' : '#2563EB',
-            color: (!from || !to || loading) ? '#9CA3AF' : '#fff',
-            border: 'none', borderRadius: 6, cursor: (!from || !to || loading) ? 'default' : 'pointer',
-          }}
-        >
-          {loading ? 'Строим…' : 'Проверить'}
-        </button>
-        {result && (
-          <button
-            onClick={clear}
-            style={{ padding: '7px 10px', fontSize: 13, background: '#F3F4F6', border: 'none', borderRadius: 6, cursor: 'pointer', color: '#374151' }}
-          >
-            Сбросить
-          </button>
-        )}
-      </div>
-
-      {error && (
-        <div style={{ fontSize: 12, color: '#DC2626', background: '#FEF2F2', padding: '6px 8px', borderRadius: 6 }}>
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="danger" onClose={() => setError(null)}>{error}</Alert>}
 
       {result && (
-        <div style={{ fontSize: 12, color: '#374151', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontWeight: 500 }}>
-            {Math.round(result.total_distance)} м · ~{Math.max(1, Math.round(result.total_distance / 67))} мин
-          </div>
-          {segForThisFloor ? (
-            <div style={{ color: '#16A34A' }}>
-              ✓ Маршрут проходит по этому плану ({segForThisFloor.polyline.length} точек)
+        <div className="pn-stack pn-stack--tight" aria-live="polite">
+          <div className="pn-summary">
+            <IconRoute size={24} />
+            <div>
+              <div className="pn-summary__big">{Math.round(result.total_distance)} м</div>
+              <div>≈ {Math.max(1, Math.round(result.total_distance / 67))} мин пешком</div>
             </div>
+          </div>
+
+          {segForThisFloor ? (
+            <Badge tone="success" icon={<IconCheckCircle size={14} />}>Маршрут проходит по этому этажу</Badge>
           ) : (
-            <div style={{ color: '#9CA3AF' }}>— На этом этаже маршрут не проходит</div>
+            <Badge icon={<IconInfo size={14} />}>На этом этаже маршрут не проходит</Badge>
           )}
           {otherFloors.length > 0 && (
-            <div style={{ color: '#6B7280' }}>
-              Также: {otherFloors.map(s => s.floor_name).join(', ')}
-            </div>
+            <p className="pn-muted">Также маршрут идёт по этажам: {otherFloors.map(s => s.floor_name).join(', ')}.</p>
+          )}
+
+          {result.steps.length > 0 && (
+            <>
+              <h3 className="pn-label">Пошаговый путь</h3>
+              <ol className="pn-steps">
+                {result.steps.map((s, i) => {
+                  const newFloor = i === 0 || result.steps[i - 1].plan_id !== s.plan_id;
+                  return (
+                    <React.Fragment key={s.step}>
+                      {newFloor && (
+                        <li className="pn-floor-head" aria-hidden={false}>
+                          {s.floor_name}
+                          {s.plan_id === currentPlanId && <Badge tone="accent">Этот этаж</Badge>}
+                        </li>
+                      )}
+                      <li className="pn-step">
+                        <span className="pn-step__num" aria-label={`Шаг ${s.step}`}>{s.step}</span>
+                        <span className="pn-step__icon">{stepIcon(s.instruction)}</span>
+                        <span className="pn-step__text">{s.instruction}</span>
+                      </li>
+                    </React.Fragment>
+                  );
+                })}
+              </ol>
+            </>
           )}
         </div>
       )}
-    </div>
+    </FloatPanel>
   );
 }

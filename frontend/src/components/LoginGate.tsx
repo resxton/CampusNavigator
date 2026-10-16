@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { getToken, login } from '../api';
+import { Alert, Button, Card, IconRoute, TextField } from '../ui';
+import { describeLoginError } from './entryErrors';
+import './entry.css';
 
 interface Props {
   children: React.ReactNode;
@@ -23,66 +26,57 @@ export function LoginGate({ children }: Props) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
       await login(email, password);
       setAuthed(true);
     } catch (err) {
-      setError((err as Error).message);
+      setError(describeLoginError(err));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{
-      minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: '#F9FAFB', fontFamily: 'system-ui, sans-serif',
-    }}>
-      <form onSubmit={submit} style={{
-        width: 320, background: '#fff', border: '1px solid #E5E7EB', borderRadius: 10,
-        boxShadow: '0 8px 32px rgba(0,0,0,0.08)', padding: 24, display: 'flex',
-        flexDirection: 'column', gap: 12,
-      }}>
-        <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>Вход в редактор</div>
-        <input
-          type="email"
-          required
-          placeholder="Email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          style={{ padding: '8px 10px', fontSize: 13, border: '1px solid #D1D5DB', borderRadius: 6 }}
-        />
-        <input
-          type="password"
-          required
-          placeholder="Пароль"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          style={{ padding: '8px 10px', fontSize: 13, border: '1px solid #D1D5DB', borderRadius: 6 }}
-        />
-        {error && (
-          <div style={{ fontSize: 12, color: '#DC2626', background: '#FEF2F2', padding: '6px 8px', borderRadius: 6 }}>
-            {error}
+    <main className="entry-page entry-page--center">
+      <Card className="entry-login">
+        <form className="entry-login__form" onSubmit={submit}>
+          <div className="entry-login__head">
+            <span className="entry-logo" aria-hidden="true"><IconRoute size={20} /></span>
+            <h1>Вход в редактор планов</h1>
+            <p className="entry-muted">Введите email и пароль администратора.</p>
           </div>
-        )}
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            padding: '8px 0', fontSize: 13, fontWeight: 600, border: 'none', borderRadius: 6,
-            background: loading ? '#E5E7EB' : '#2563EB', color: loading ? '#9CA3AF' : '#fff',
-            cursor: loading ? 'default' : 'pointer',
-          }}
-        >
-          {loading ? 'Входим…' : 'Войти'}
-        </button>
-        <div style={{ fontSize: 11, color: '#9CA3AF' }}>
-          Нужна учётная запись с правами администратора — обычная регистрация
-          мобильного приложения сюда не подходит.
-        </div>
-      </form>
-    </div>
+          {error && <Alert tone="danger" title="Войти не получилось">{error}</Alert>}
+          <TextField
+            label="Email"
+            type="email"
+            name="email"
+            autoComplete="username"
+            required
+            autoFocus
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+          />
+          <TextField
+            label="Пароль"
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+          />
+          <Button type="submit" variant="primary" size="lg" fullWidth loading={loading}>
+            {loading ? 'Входим…' : 'Войти'}
+          </Button>
+          <p className="entry-muted">
+            Нужна учётная запись с правами администратора. Учётная запись мобильного
+            приложения сюда не подходит.
+          </p>
+        </form>
+      </Card>
+    </main>
   );
 }

@@ -1,120 +1,82 @@
 import React from 'react';
 import { Point } from '../types';
+import { NodeTypeIcon, NodeTypeKey } from '../ui/icons';
+import { NODE_TYPE_COLOR, CANVAS_COLORS } from '../constants';
+import { Anchored } from './canvasMarkers';
 
 interface NavNodeProps {
   point: Point;
+  /** Радиус пина в экранных px (при масштабе маркеров 1). */
   r: number;
-  fill: string;
-  stroke: string;
+  /** Текущий zoom и масштаб маркера — для контр-масштаба. */
+  zoom: number;
+  markerScale: number;
   cursor: string;
   onClick: (e: React.MouseEvent) => void;
   onMouseDown: (e: React.MouseEvent) => void;
+  onHover?: (hovered: boolean) => void;
+  /** Hover-гало и зона попадания включены (интерактивные режимы). */
+  interactive?: boolean;
+  /** Режим удаления: hover-обводка danger. */
+  danger?: boolean;
+  /** Выбран для соединения. */
+  selected?: boolean;
+  /** Привязан к выбранному полигону (режим «Входы»). */
+  bound?: boolean;
+  /** Можно привязать (режим «Входы»). */
+  bindable?: boolean;
+  /** Недоступен в текущем режиме. */
+  dimmed?: boolean;
+  /** Цвет по умолчанию для неизвестного типа. */
+  fallbackColor?: string;
 }
 
-// Renders a nav-node icon whose shape matches the ModeSelector toolbar icon for the same type.
-// fill   = type colour (or SELECT colour when selected)
-// stroke = contrast colour (white by default, white when selected)
-export function NavNode({ point, r, fill, stroke, cursor, onClick, onMouseDown }: NavNodeProps) {
-  const { x, y } = point;
-  const g = { cursor, onClick, onMouseDown } as React.SVGProps<SVGGElement>;
+// Единый маркер: коридор — тихая точка; остальные типы — круглый пин с глифом из набора иконок типов.
+export function NavNode({
+  point, r, zoom, markerScale, cursor, onClick, onMouseDown, onHover,
+  interactive = true, danger = false, selected = false, bound = false, bindable = false, dimmed = false, fallbackColor,
+}: NavNodeProps) {
+  const type = point.node_type as NodeTypeKey;
+  const color = NODE_TYPE_COLOR[point.node_type] || fallbackColor || 'var(--node-room)';
+  const isCorridor = type === 'corridor';
+  const body = isCorridor ? Math.max(4.5, r * 0.42) : r;
+  const hit = Math.max(r + 7, 16);
+  const glyph = Math.round(r * 1.3);
+  const cls = ['cv-node', danger && 'cv-node--danger', selected && 'cv-node--selected', dimmed && 'cv-node--dim'].filter(Boolean).join(' ');
 
-  switch (point.node_type) {
-
-    case 'room': {
-      // Rounded square with door gap at bottom
-      return (
-        <g {...g}>
-          <rect x={x - r} y={y - r} width={2 * r} height={2 * r} rx={r * 0.3}
-            fill={fill} stroke={stroke} strokeWidth={1.5} />
-          <line x1={x - r * 0.38} y1={y + r} x2={x + r * 0.38} y2={y + r}
-            stroke={stroke} strokeWidth={r * 0.45} />
+  return (
+    <Anchored
+      x={point.x} y={point.y} zoom={zoom} screenScale={markerScale}
+      className={cls} style={{ cursor }}
+      onClick={onClick} onMouseDown={onMouseDown}
+      onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}
+    >
+      <circle r={hit} fill="transparent" />
+      {interactive && <circle className="cv-node-halo" r={body + 7} style={selected ? { fill: 'var(--color-focus-halo)' } : undefined} />}
+      {selected && <circle className="cv-ring" r={body + 4} style={{ stroke: 'var(--color-accent)', strokeWidth: 2.25 }} />}
+      {bound && <circle className="cv-ring" r={body + 4.5} style={{ stroke: CANVAS_COLORS.BIND_ACTIVE, strokeWidth: 2.5 }} />}
+      {bindable && <circle className="cv-ring" r={body + 4.5} style={{ stroke: CANVAS_COLORS.BIND_HINT, strokeWidth: 1.75, strokeDasharray: '3 3' }} />}
+      <g className="cv-pin">
+        {isCorridor ? (
+          <circle className="cv-dot" r={body} style={{ fill: selected ? 'var(--color-accent)' : color }} />
+        ) : (
+          <>
+            <circle className="cv-pin-casing" r={body + 2} />
+            <circle className="cv-pin-body" r={body} style={{ stroke: selected ? 'var(--color-accent)' : color }} />
+            {NODE_TYPE_KNOWN.has(type)
+              ? <NodeTypeIcon type={type} size={glyph} x={-glyph / 2} y={-glyph / 2} color={color} strokeWidth={2.1} pointerEvents="none" />
+              : <circle r={body * 0.35} style={{ fill: color }} />}
+          </>
+        )}
+      </g>
+      {bound && (
+        <g pointerEvents="none" transform={`translate(${body * 0.78} ${-body * 0.78})`}>
+          <circle className="cv-badge" r={5.5} />
+          <path d="M-2.4 0.1 L-0.7 1.9 L2.5 -1.8" fill="none" stroke="var(--color-on-accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
         </g>
-      );
-    }
-
-    case 'corridor': {
-      // Dashed ring + centre dot — waypoint / path node
-      return (
-        <g {...g}>
-          <circle cx={x} cy={y} r={r} fill="transparent" />
-          <circle cx={x} cy={y} r={r} fill="none"
-            stroke={fill} strokeWidth={1.5}
-            strokeDasharray={`${r * 0.6} ${r * 0.45}`} />
-          <circle cx={x} cy={y} r={r * 0.32} fill={fill} />
-        </g>
-      );
-    }
-
-    case 'toilet': {
-      // Top-down view: tank rectangle + bowl ellipse + water hole
-      return (
-        <g {...g}>
-          <rect x={x - r * 0.5} y={y - r * 1.1} width={r} height={r * 0.65}
-            rx={r * 0.15} fill={fill} />
-          <ellipse cx={x} cy={y + r * 0.2} rx={r * 0.9} ry={r * 0.8} fill={fill} />
-          <ellipse cx={x} cy={y + r * 0.25} rx={r * 0.55} ry={r * 0.5} fill={stroke} />
-        </g>
-      );
-    }
-
-    case 'stairs': {
-      // 3-step staircase, bottom-left → top-right
-      const step = (2 * r) / 3;
-      const d = `M${x - r} ${y + r} h${step} v${-step} h${step} v${-step} h${step} v${-step}`;
-      return (
-        <g {...g}>
-          <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill="transparent" />
-          <path d={d} stroke={fill} strokeWidth={r * 0.35}
-            strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </g>
-      );
-    }
-
-    case 'elevator': {
-      // Filled square + up/down chevrons
-      return (
-        <g {...g}>
-          <rect x={x - r} y={y - r} width={2 * r} height={2 * r} rx={r * 0.2}
-            fill={fill} stroke={stroke} strokeWidth={1.2} />
-          <path d={`M${x - r * 0.35} ${y - r * 0.08} l${r * 0.35} ${-r * 0.44} l${r * 0.35} ${r * 0.44}`}
-            stroke={stroke} strokeWidth={r * 0.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-          <path d={`M${x - r * 0.35} ${y + r * 0.08} l${r * 0.35} ${r * 0.44} l${r * 0.35} ${-r * 0.44}`}
-            stroke={stroke} strokeWidth={r * 0.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </g>
-      );
-    }
-
-    case 'exit': {
-      // Circle + right-pointing arrow
-      return (
-        <g {...g}>
-          <circle cx={x} cy={y} r={r} fill={fill} stroke={stroke} strokeWidth={1.2} />
-          <path d={`M${x - r * 0.42} ${y} h${r * 0.78}`}
-            stroke={stroke} strokeWidth={r * 0.28} strokeLinecap="round" />
-          <path d={`M${x + r * 0.18} ${y - r * 0.36} L${x + r * 0.52} ${y} L${x + r * 0.18} ${y + r * 0.36}`}
-            stroke={stroke} strokeWidth={r * 0.28} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </g>
-      );
-    }
-
-    case 'passage': {
-      // Hexagon + dashed centre line
-      const pts = Array.from({ length: 6 }, (_, i) => {
-        const a = (Math.PI / 3) * i - Math.PI / 6;
-        return `${x + r * 1.1 * Math.cos(a)},${y + r * 1.1 * Math.sin(a)}`;
-      }).join(' ');
-      return (
-        <g {...g}>
-          <polygon points={pts} fill={fill} stroke={stroke} strokeWidth={1.2} />
-          <path d={`M${x - r * 0.48} ${y} h${r * 0.96}`}
-            stroke={stroke} strokeWidth={r * 0.22} strokeLinecap="round"
-            strokeDasharray={`${r * 0.32} ${r * 0.26}`} />
-        </g>
-      );
-    }
-
-    default:
-      return <circle cx={x} cy={y} r={r} fill={fill} stroke={stroke} strokeWidth={1.5}
-        cursor={cursor} onClick={onClick} onMouseDown={onMouseDown} />;
-  }
+      )}
+    </Anchored>
+  );
 }
+
+const NODE_TYPE_KNOWN = new Set<string>(['room', 'corridor', 'stairs', 'elevator', 'exit', 'toilet', 'passage']);

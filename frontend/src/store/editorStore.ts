@@ -2,9 +2,13 @@ import { create } from 'zustand';
 import {
   EditorState, EditorMode, Point, Polygon, Connection,
   EditorSettings, PlanGraphData, SavePayload, DbObject,
-  NodeType, PendingPolygon,
+  NodeType, PendingPolygon, ExitZone,
 } from '../types';
-import { getObjectTypes, createObjectType, createObject } from '../api';
+import {
+  getObjectTypes, createObjectType, createObject, getShafts, getPlansTree, findBreadcrumb,
+  Shaft, ShaftKind, GRAPH_SAVED_EVENT,
+} from '../api';
+import { notify } from '../components/shaftNotify';
 import { CANVAS_DEFAULTS, AUTO_CONNECT_NEAREST } from '../constants';
 
 const DEFAULT_SETTINGS: EditorSettings = {
@@ -35,7 +39,29 @@ interface HistorySnapshot {
   resolution: number;
 }
 
+const FLOOR_ID_FROM_URL = Number(new URLSearchParams(window.location.search).get('floor_id')) || null;
+
+const isShaftKind = (t: string): t is ShaftKind => t === 'stairs' || t === 'elevator';
+const KIND_LABEL: Record<ShaftKind, string> = { stairs: 'лестницы', elevator: 'лифта' };
+
+/** Шахта того же типа и с тем же названием (без учёта регистра и пробелов по краям). */
+export function findShaftByName(shafts: Shaft[] | null, kind: string, name?: string): Shaft | undefined {
+  const n = name?.trim().toLowerCase();
+  if (!shafts || !n || !isShaftKind(kind)) return undefined;
+  return shafts.find(sh => sh.kind === kind && sh.name.trim().toLowerCase() === n);
+}
+
 interface EditorStore extends EditorState {
+  // Контекст структуры и шахты (не сбрасываются при loadFromServer/clear)
+  structureId: number | null;
+  floorId: number | null;
+  shafts: Shaft[] | null;          // null — ещё не загружены (или API недоступно)
+  initShaftContext: () => Promise<void>;
+  refreshShafts: () => Promise<void>;
+  setShafts: (shafts: Shaft[]) => void;
+  /** Шахта удалена на сервере: отвязать от неё точки текущего плана (без записи в историю). */
+  detachShaftLocally: (shaftId: number) => void;
+
   setMode: (mode: EditorMode) => void;
 
   // Points
@@ -43,7 +69,7 @@ interface EditorStore extends EditorState {
   movePoint: (id: string, coords: { x: number; y: number }) => void;
   removePoint: (id: string) => void;
   renamePoint: (id: string, name: string) => void;
-  updateNode: (id: string, updates: Partial<Pick<Point, 'name' | 'lat' | 'lon'>>) => void;
+  updateNode: (id: string, updates: Partial<Pick<Point, 'name' | 'lat' | 'lon' | 'shaft_id' | 'exit_zone'>>) => void;
 
   // Connections
   addConnection: (from_id: string, to_id: string, weight?: number) => void;
@@ -120,6 +146,15 @@ interface EditorStore extends EditorState {
   exportForServer: () => SavePayload;
 }
 
+/** Точка stairs/elevator без шахты: если в структуре есть шахта того же типа и названия — привязать. */
+function applyAutoShaft(p: Point, shafts: Shaft[] | null) {
+  if (!isShaftKind(p.node_type) || p.shaft_id != null) return;
+  const shaft = findShaftByName(shafts, p.node_type, p.name);
+  if (!shaft) return;
+  p.shaft_id = shaft.id;
+  notify(`Точка «${p.name}» привязана к существующей шахте ${KIND_LABEL[shaft.kind]} «${shaft.name}». Отвязать можно в свойствах точки.`, 'info');
+}
+
 const createInitialState = (): EditorState => ({
   points: [],
   connections: [],
@@ -151,12 +186,44 @@ const createInitialState = (): EditorState => ({
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
   ...createInitialState(),
+  structureId: null,
+  floorId: FLOOR_ID_FROM_URL,
+  shafts: null,
+
+  initShaftContext: async () => {
+    try {
+      if (get().structureId == null && FLOOR_ID_FROM_URL != null) {
+        const crumbs = findBreadcrumb(await getPlansTree(), FLOOR_ID_FROM_URL);
+        const structure = crumbs?.find(c => c.level === 'structure');
+        if (structure) set({ structureId: structure.id });
+      }
+      await get().refreshShafts();
+    } catch { /* без шахт редактор работает как раньше */ }
+  },
+
+  refreshShafts: async () => {
+    const { structureId } = get();
+    if (structureId == null) return;
+    try { set({ shafts: await getShafts(structureId) }); } catch { /* оставляем прежний список */ }
+  },
+
+  setShafts: (shafts) => set({ shafts }),
+
+  detachShaftLocally: (shaftId) => {
+    const { points, shafts } = get();
+    set({
+      shafts: shafts ? shafts.filter(sh => sh.id !== shaftId) : shafts,
+      points: points.map(p => p.shaft_id === shaftId ? { ...p, shaft_id: null } : p),
+    });
+  },
 
   setMode: (mode) => set({ mode, lastCorridorNodeId: null }),
 
   addPoint: (point) => {
     const { points } = get();
     const newPoint: Point = { ...point, id: crypto.randomUUID() };
+    if (newPoint.node_type === 'exit' && !newPoint.exit_zone) newPoint.exit_zone = 'outside';
+    applyAutoShaft(newPoint, get().shafts);
     set({ points: [...points, newPoint] });
     get().saveHistory();
   },
@@ -178,14 +245,25 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
 
   renamePoint: (id, name) => {
-    const { points } = get();
-    set({ points: points.map(p => p.id === id ? { ...p, name } : p) });
+    const { points, shafts } = get();
+    set({ points: points.map(p => {
+      if (p.id !== id) return p;
+      const next = { ...p, name };
+      applyAutoShaft(next, shafts);
+      return next;
+    }) });
     get().saveHistory();
   },
 
   updateNode: (id, updates) => {
-    const { points } = get();
-    set({ points: points.map(p => p.id === id ? { ...p, ...updates } : p) });
+    const { points, shafts } = get();
+    set({ points: points.map(p => {
+      if (p.id !== id) return p;
+      const next = { ...p, ...updates };
+      // Автопривязка по названию — только если шахту не меняли явно в этом же обновлении.
+      if (!('shaft_id' in updates)) applyAutoShaft(next, shafts);
+      return next;
+    }) });
     get().saveHistory();
   },
 
@@ -461,6 +539,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       node_type: (n.node_type as NodeType) ?? 'room',
       lat: n.lat ?? undefined,
       lon: n.lon ?? undefined,
+      shaft_id: n.shaft_id ?? null,
+      ...(n.node_type === 'exit' ? { exit_zone: (n.exit_zone ?? 'outside') as ExitZone } : {}),
     }));
 
     const connections: Connection[] = data.nav_edges.map(e => ({
@@ -482,6 +562,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     set({
       ...initial,
+      floorName:  get().floorName,   // App задаёт его до загрузки графа; сбрасывать нельзя
       points,
       connections,
       polygons,
@@ -494,11 +575,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       image:      data.image_url,
     });
     get().saveHistory();
+    // Список шахт нужен диалогу точки, автопривязке и проверке; ошибки API не мешают работе.
+    void get().initShaftContext();
   },
 
   exportForServer: () => {
     const s = get();
 
+    // Шахту, удалённую на сервере (id нет в загруженном списке), не отправляем: сервер ответил бы 422.
+    const knownShafts = s.shafts ? new Set(s.shafts.map(sh => sh.id)) : null;
     const nav_nodes = s.points.map(p => ({
       client_id: p.id,
       x: p.x,
@@ -507,6 +592,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       node_type: p.node_type,
       lat: p.lat ?? null,
       lon: p.lon ?? null,
+      shaft_id: isShaftKind(p.node_type) && p.shaft_id != null && (!knownShafts || knownShafts.has(p.shaft_id))
+        ? p.shaft_id : null,
+      ...(p.node_type === 'exit' ? { exit_zone: p.exit_zone ?? ('outside' as ExitZone) } : {}),
     }));
 
     const nav_edges = s.connections.map(c => ({
@@ -536,3 +624,6 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     };
   },
 }));
+
+// После сохранения плана состав узлов шахт на сервере изменился — обновляем список.
+window.addEventListener(GRAPH_SAVED_EVENT, () => { void useEditorStore.getState().refreshShafts(); });

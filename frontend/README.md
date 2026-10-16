@@ -110,3 +110,22 @@ src/
 - **Палитра** — в `constants.ts`: `#2563EB` accent, `#F3F4F6` bg, `#111827` text, `#6B7280` muted, `#E5E7EB` border.
 - **Состояние** — в Zustand-сторе. Никакого `useState` для бизнес-данных в компонентах.
 - **История** — `saveHistory()` вызывается в каждом мутирующем экшене стора; `undo()`/`redo()` восстанавливают снапшот.
+
+## Дизайн-система
+
+Галерея всех токенов и компонентов: `npm run dev` → `http://localhost:3000/?view=ds` (без логина и API). Это эталон для новых экранов.
+
+**Принципы.** Светлая лёгкая тема (волосяные рамки, заполненные поля, мягкие тени), нейтральная палитра и один индиго-акцент, который используется экономно: primary-действия, выбранное, фокус. Базовый шрифт 15px, меньше 14px нигде (13px только бейджи и `Kbd`); контролы 36px на десктопе и 44px при `pointer: coarse`; основной текст контраст ≥7:1, вторичный и акцентный ≥4.5:1, графика и фокус ≥3:1 (граница поля заменена различимой заливкой, это зафиксировано в `scripts/check-contrast.mjs`); смысл не только цветом (иконка + текст); видимый фокус (2px акцент + гало); действия подписаны, иконка без подписи допустима только для универсальных (закрыть, зум, отменить/повторить, меню «Ещё») и обязательно с `aria-label` и подсказкой; кнопки не обрезаются (`min-height`, перенос подписи; в шапке `nowrap`); учитывается `prefers-reduced-motion`.
+
+**Токены** — `src/styles/tokens.css` (CSS custom properties, семантические имена: `--color-surface`, `--color-text-primary`, `--color-accent`, `--node-room`, `--canvas-route`, `--space-1…10`, `--radius-sm/md`, `--shadow-1…3`, `--text-caption/body/title-s/title/headline`, `--control-h`, `--z-*`, `--w-*`). Тёмная тема добавляется одним блоком `:root[data-theme="dark"]`. Глобальные стили — `src/styles/base.css`; оба файла подключены в `index.tsx`.
+
+**Брейкпоинты:** desktop ≥1280, compact 1024–1279, tablet 768–1023, phone <768. В CSS — `@media` с этими значениями, в TS — `useBreakpoint()` из `src/ui/breakpoints.ts`.
+
+**Компоненты** — `import { Button, TextField, Dialog, … } from './ui'`: Button, IconButton, TextField, NumberField, Select, Textarea, Checkbox, Toggle, SegmentedControl, Card, Section, Panel, Divider, EmptyState, VisuallyHidden, Dialog, Drawer, Tooltip, ToastProvider/useToast, Badge, Chip, Alert (InlineMessage), Spinner, Skeleton, Kbd. Иконки — `src/ui/icons.tsx` (сетка 24px, stroke 1.75, `currentColor`; `NodeTypeIcon` для типов узлов). Поля всегда с видимой `label`; ошибки и подсказки — через `error`/`hint`.
+
+**Правила**
+- Никаких новых hex-цветов вне `tokens.css`; цвет — только через `var(--…)`.
+- Никакого `font-size` меньше 14px; размеры шрифта — токены `--text-*`.
+- Inline-стили `style={{…}}` — только для динамических значений (координаты, размеры, цвет по данным).
+- Стили новых компонентов — плоский CSS с префиксом, без CSS-in-JS.
+- Перед коммитом: `npm run typecheck`, `npm run check:contrast`.

@@ -1,7 +1,10 @@
 import React, { useMemo } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { HEADER_HEIGHT } from '../constants';
 import { Point, Polygon } from '../types';
+import { Shaft } from '../api';
+import { Badge, Button, EmptyState, IconCheckCircle, IconError, IconEye, IconWarning, NODE_TYPE_LABEL, NodeTypeKey } from '../ui';
+import { FloatPanel } from './panelParts';
+import './panels.css';
 
 type Severity = 'error' | 'warn';
 
@@ -9,13 +12,9 @@ interface Issue {
   id: string;                       // stable key for React
   severity: Severity;
   message: string;
+  hint?: string;                    // how to fix it
   target?: { x: number; y: number }; // canvas focus point
 }
-
-const SEVERITY_STYLE: Record<Severity, { bg: string; border: string; color: string; icon: string }> = {
-  error: { bg: '#FEF2F2', border: '#FECACA', color: '#B91C1C', icon: '✕' },
-  warn:  { bg: '#FFFBEB', border: '#FDE68A', color: '#92400E', icon: '!' },
-};
 
 function polygonCentroid(p: Polygon): { x: number; y: number } | undefined {
   if (p.points.length === 0) return undefined;
@@ -28,6 +27,8 @@ function runValidation(
   points: Point[],
   connections: { from_id: string; to_id: string }[],
   polygons: Polygon[],
+  shafts: Shaft[] | null = null,
+  planId: number | null = null,
 ): Issue[] {
   const issues: Issue[] = [];
 
@@ -38,7 +39,8 @@ function runValidation(
       issues.push({
         id: `poly-no-entry-${idx}`,
         severity: 'warn',
-        message: `Полигон «${poly.name || `#${idx + 1}`}» без точки входа`,
+        message: `Помещение «${poly.name || `№${idx + 1}`}» без входа`,
+        hint: 'Без входа маршрут до этого помещения построить нельзя. Откройте помещение и укажите точку входа.',
         target: polygonCentroid(poly),
       });
     }
@@ -53,7 +55,8 @@ function runValidation(
       issues.push({
         id: `poly-broken-entry-${idx}`,
         severity: 'error',
-        message: `Полигон «${poly.name || `#${idx + 1}`}» ссылается на удалённые узлы (${missing.length})`,
+        message: `Помещение «${poly.name || `№${idx + 1}`}» ссылается на удалённые точки (${missing.length})`,
+        hint: 'Точки входа были удалены. Откройте помещение и выберите вход заново.',
         target: polygonCentroid(poly),
       });
     }
@@ -71,7 +74,8 @@ function runValidation(
       issues.push({
         id: `node-isolated-${pt.id}`,
         severity: 'warn',
-        message: `Узел «${pt.name || pt.node_type}» не подключён ни к одному ребру`,
+        message: `Точка «${pt.name || NODE_TYPE_LABEL[pt.node_type as NodeTypeKey] || pt.node_type}» ни с чем не соединена`,
+        hint: 'Соедините её линией с соседней точкой или удалите, если она не нужна.',
         target: { x: pt.x, y: pt.y },
       });
     }
@@ -84,7 +88,8 @@ function runValidation(
       issues.push({
         id: `exit-no-gps-${pt.id}`,
         severity: 'warn',
-        message: `Выход «${pt.name || ''}» без GPS-координат`,
+        message: `У выхода «${pt.name || 'без названия'}» нет координат GPS`,
+        hint: 'Откройте точку выхода и укажите широту и долготу — они нужны для уличной навигации.',
         target: { x: pt.x, y: pt.y },
       });
     }
@@ -124,10 +129,46 @@ function runValidation(
     issues.push({
       id: `dup-name-${key}`,
       severity: 'warn',
-      message: `Дублирующееся имя «${pts[0].name}» (${type}, ×${pts.length})`,
+      message: `Название «${pts[0].name}» повторяется ${pts.length} раз (${(NODE_TYPE_LABEL[type as NodeTypeKey] ?? type).toLowerCase()})`,
+        hint: 'Одинаковые названия мешают поиску. Дайте точкам разные имена.',
       target: { x: pts[0].x, y: pts[0].y },
     });
   });
+
+  // 6. stairs/elevator without a shaft; shaft with a single node (only when shafts are loaded)
+  if (shafts) {
+    points.forEach(pt => {
+      if ((pt.node_type !== 'stairs' && pt.node_type !== 'elevator') || pt.shaft_id != null) return;
+      const label = NODE_TYPE_LABEL[pt.node_type as NodeTypeKey];
+      issues.push({
+        id: `no-shaft-${pt.id}`,
+        severity: 'warn',
+        message: `${label} «${pt.name || 'без названия'}» без шахты`,
+        hint: 'Без шахты маршрут не сможет перейти по ней на другой этаж. Откройте точку и выберите или создайте шахту.',
+        target: { x: pt.x, y: pt.y },
+      });
+    });
+
+    const localByShaft = new Map<number, Point[]>();
+    points.forEach(pt => {
+      if (pt.shaft_id == null) return;
+      localByShaft.set(pt.shaft_id, [...(localByShaft.get(pt.shaft_id) ?? []), pt]);
+    });
+    localByShaft.forEach((pts, shaftId) => {
+      const shaft = shafts.find(sh => sh.id === shaftId);
+      if (!shaft) return;
+      // Узлы шахты на других планах берём с сервера; на этом плане — из редактора.
+      const elsewhere = shaft.nodes.filter(n => n.plan_id !== planId).length;
+      if (pts.length + elsewhere > 1) return;
+      issues.push({
+        id: `shaft-single-${shaftId}`,
+        severity: 'warn',
+        message: `У шахты «${shaft.name}» только одна точка — нет пары на другом этаже`,
+        hint: 'Отметьте эту шахту у лестницы или лифта на соседнем этаже, иначе по ней нельзя перейти между этажами.',
+        target: { x: pts[0].x, y: pts[0].y },
+      });
+    });
+  }
 
   return issues;
 }
@@ -137,98 +178,61 @@ interface Props {
   onFocus?: (target: { x: number; y: number }) => void;
 }
 
+function IssueGroup({ severity, issues, onFocus }: { severity: Severity; issues: Issue[]; onFocus?: Props['onFocus'] }) {
+  if (issues.length === 0) return null;
+  const isError = severity === 'error';
+  const title = isError ? 'Ошибки — нужно исправить' : 'Предупреждения — стоит проверить';
+  return (
+    <section className="pn-group" aria-label={title}>
+      <h3 className="pn-group-title">{title} ({issues.length})</h3>
+      <ul className="pn-issues">
+        {issues.map(issue => (
+          <li key={issue.id} className={`pn-issue pn-issue--${severity}`}>
+            <span className="pn-issue__icon" aria-hidden="true">{isError ? <IconError size={20} /> : <IconWarning size={20} />}</span>
+            <div className="pn-issue__body">
+              <span className="pn-issue__msg"><span className="pn-vh">{isError ? 'Ошибка: ' : 'Предупреждение: '}</span>{issue.message}</span>
+              {issue.hint && <p className="pn-issue__hint">{issue.hint}</p>}
+              {issue.target && onFocus && (
+                <Button variant="subtle" iconLeft={<IconEye size={18} />} onClick={() => onFocus(issue.target!)}>Показать на плане</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export const ValidationPanel: React.FC<Props> = ({ onClose, onFocus }) => {
-  const { points, connections, polygons } = useEditorStore();
+  const { points, connections, polygons, shafts, planId } = useEditorStore();
 
   const issues = useMemo(
-    () => runValidation(points, connections, polygons),
-    [points, connections, polygons],
+    () => runValidation(points, connections, polygons, shafts, planId),
+    [points, connections, polygons, shafts, planId],
   );
 
-  const errors = issues.filter(i => i.severity === 'error').length;
-  const warns  = issues.filter(i => i.severity === 'warn').length;
+  const errorIssues = issues.filter(i => i.severity === 'error');
+  const warnIssues  = issues.filter(i => i.severity === 'warn');
 
   return (
-    <div style={{
-      position: 'absolute', top: HEADER_HEIGHT + 8, right: 260, zIndex: 500,
-      width: 320, maxHeight: 'calc(100vh - 80px)',
-      background: '#fff', borderRadius: 10,
-      border: '1px solid #E5E7EB', boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
-      display: 'flex', flexDirection: 'column',
-    }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 14px', borderBottom: '1px solid #F3F4F6',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontWeight: 600, fontSize: 13, color: '#111827' }}>Проверка плана</span>
-          {errors > 0 && (
-            <span style={{
-              fontSize: 11, fontWeight: 600, padding: '2px 6px', borderRadius: 999,
-              background: SEVERITY_STYLE.error.bg, color: SEVERITY_STYLE.error.color,
-            }}>
-              {errors}
-            </span>
-          )}
-          {warns > 0 && (
-            <span style={{
-              fontSize: 11, fontWeight: 600, padding: '2px 6px', borderRadius: 999,
-              background: SEVERITY_STYLE.warn.bg, color: SEVERITY_STYLE.warn.color,
-            }}>
-              {warns}
-            </span>
-          )}
-        </div>
-        <button
-          onClick={onClose}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#6B7280', lineHeight: 1 }}
-        >
-          ✕
-        </button>
-      </div>
-
-      <div style={{ overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {issues.length === 0 ? (
-          <div style={{
-            padding: 16, textAlign: 'center', fontSize: 12, color: '#6B7280',
-            background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8,
-            margin: 4,
-          }}>
-            ✓ Проблем не найдено
+    <FloatPanel title="Проверка плана" onClose={onClose}>
+      {issues.length === 0 ? (
+        <EmptyState
+          icon={<IconCheckCircle size={48} color="var(--color-success)" />}
+          title="Проблем не найдено"
+          description="План выглядит корректно: у помещений есть входы, а все точки соединены."
+        />
+      ) : (
+        <>
+          <div className="pn-row" aria-live="polite">
+            <Badge tone={errorIssues.length ? 'danger' : 'neutral'} icon={<IconError size={14} />}>Ошибок: {errorIssues.length}</Badge>
+            <Badge tone={warnIssues.length ? 'warning' : 'neutral'} icon={<IconWarning size={14} />}>Предупреждений: {warnIssues.length}</Badge>
           </div>
-        ) : (
-          issues.map(issue => {
-            const s = SEVERITY_STYLE[issue.severity];
-            const clickable = !!issue.target && !!onFocus;
-            return (
-              <button
-                key={issue.id}
-                onClick={clickable ? () => onFocus!(issue.target!) : undefined}
-                disabled={!clickable}
-                style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 8,
-                  padding: '8px 10px', borderRadius: 6,
-                  background: s.bg, border: `1px solid ${s.border}`,
-                  color: s.color, fontSize: 12, textAlign: 'left',
-                  cursor: clickable ? 'pointer' : 'default',
-                  fontFamily: 'inherit',
-                }}
-              >
-                <span style={{
-                  flexShrink: 0, width: 16, height: 16, borderRadius: 999,
-                  background: s.color, color: '#fff',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 10, fontWeight: 700,
-                }}>
-                  {s.icon}
-                </span>
-                <span style={{ flex: 1, lineHeight: 1.4 }}>{issue.message}</span>
-              </button>
-            );
-          })
-        )}
-      </div>
-    </div>
+          <IssueGroup severity="error" issues={errorIssues} onFocus={onFocus} />
+          <IssueGroup severity="warn" issues={warnIssues} onFocus={onFocus} />
+        </>
+      )}
+    </FloatPanel>
   );
 };
 
@@ -236,6 +240,8 @@ export function countValidationIssues(
   points: Point[],
   connections: { from_id: string; to_id: string }[],
   polygons: Polygon[],
+  shafts?: Shaft[] | null,
 ): number {
-  return runValidation(points, connections, polygons).length;
+  const { shafts: loaded, planId } = useEditorStore.getState();
+  return runValidation(points, connections, polygons, shafts ?? loaded, planId).length;
 }
