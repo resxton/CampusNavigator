@@ -41,7 +41,6 @@ export const ModeHint: React.FC = () => {
     mode, polygonPoints, settings, finishPolygon,
     measurementSegments, clearMeasurements,
     nodeTypeToCreate, setNodeTypeToCreate,
-    autoConnectRoomsToCorridor,
     autoBindOnMatch, setAutoBindOnMatch,
     autoConnectCorridor, setAutoConnectCorridor,
     autoLinkCorridorToNonCorridor, setAutoLinkCorridorToNonCorridor,
@@ -118,16 +117,6 @@ export const ModeHint: React.FC = () => {
           {mode === 'measure' && measurementSegments.length > 0 && (
             <Button variant="ghost" iconLeft={<IconClose />} onClick={clearMeasurements}>Убрать измерения</Button>
           )}
-
-          <Button
-            variant="ghost"
-            className="ed-ctx__quick"
-            iconLeft={<IconLink />}
-            onClick={autoConnectRoomsToCorridor}
-            title="Соединить каждую комнату с двумя ближайшими точками коридора"
-          >
-            Соединить комнаты с коридором
-          </Button>
         </div>
       </div>
 
