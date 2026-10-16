@@ -9,7 +9,7 @@ interface ImageUploadProps {
 }
 
 export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
-  const { image, setImage, setRealDimensions, setResolution, realWidth, realHeight, resolution } =
+  const { image, setImage, setRealDimensions, setPlanScale, realWidth, realHeight, resolution } =
     useEditorStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -17,6 +17,19 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Черновики полей: пока в поле пусто или 0, холст и точки не трогаем (иначе всё схлопнется)
+  const [draft, setDraft] = useState<{ w?: string; h?: string; r?: string }>({});
+  const typed = (key: 'w' | 'h' | 'r', raw: string) => {
+    setDraft(d => ({ ...d, [key]: raw }));
+    const n = Number(raw);
+    if (!raw.trim() || !Number.isFinite(n) || n <= 0) return;
+    setPlanScale(key === 'w' ? n : realWidth, key === 'h' ? n : realHeight, key === 'r' ? n : resolution);
+  };
+  const commit = (key: 'w' | 'h' | 'r') => {
+    setDraft(d => ({ ...d, [key]: undefined }));
+    const s = useEditorStore.getState();
+    patch({ real_width: s.realWidth, real_height: s.realHeight, resolution: s.resolution });
+  };
 
   // Reset file input when image is cleared from store
   useEffect(() => {
@@ -103,17 +116,14 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ planId }) => {
       <Section title="Размер и масштаб">
         <p className="pn-muted">Реальные размеры помещения — по ним считаются расстояния в маршрутах.</p>
         <div className="pn-grid-2">
-          <NumberField label="Ширина" unit="м" min={1} value={realWidth}
-            onChange={(e) => setRealDimensions(Number(e.target.value), realHeight)}
-            onBlur={(e) => patch({ real_width: Number(e.target.value), real_height: realHeight, resolution })} />
-          <NumberField label="Высота" unit="м" min={1} value={realHeight}
-            onChange={(e) => setRealDimensions(realWidth, Number(e.target.value))}
-            onBlur={(e) => patch({ real_width: realWidth, real_height: Number(e.target.value), resolution })} />
+          <NumberField label="Ширина" unit="м" min={1} value={draft.w ?? realWidth}
+            onChange={(e) => typed('w', e.target.value)} onBlur={() => commit('w')} />
+          <NumberField label="Высота" unit="м" min={1} value={draft.h ?? realHeight}
+            onChange={(e) => typed('h', e.target.value)} onBlur={() => commit('h')} />
         </div>
-        <NumberField label="Точность плана" unit="пикс/м" min={1} value={resolution}
-          hint="Сколько пикселей соответствует одному метру. Обычно менять не нужно."
-          onChange={(e) => setResolution(Number(e.target.value))}
-          onBlur={(e) => patch({ real_width: realWidth, real_height: realHeight, resolution: Number(e.target.value) })} />
+        <NumberField label="Точность плана" unit="пикс/м" min={1} value={draft.r ?? resolution}
+          hint="Сколько пикселей соответствует одному метру. При изменении точки сдвигаются вместе с планом."
+          onChange={(e) => typed('r', e.target.value)} onBlur={() => commit('r')} />
         <p className="pn-sum">Размер холста: <b>{Math.round(realWidth * resolution)} × {Math.round(realHeight * resolution)}</b> пикс.</p>
         {sizeError && <Alert tone="danger" onClose={() => setSizeError(null)}>{sizeError}</Alert>}
       </Section>

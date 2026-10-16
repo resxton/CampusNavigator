@@ -113,6 +113,8 @@ interface EditorStore extends EditorState {
   setImage: (url: string | null) => void;
   setRealDimensions: (width: number, height: number) => void;
   setResolution: (resolution: number) => void;
+  /** Меняет размер/точность плана и масштабирует все координаты вместе с холстом (подложка растягивается на него). */
+  setPlanScale: (realWidth: number, realHeight: number, resolution: number) => void;
   updateSettings: (settings: Partial<EditorSettings>) => void;
 
   // DB object list
@@ -415,6 +417,22 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   setResolution: (resolution) => {
     set({ resolution });
+    get().saveHistory();
+  },
+
+  setPlanScale: (realWidth, realHeight, resolution) => {
+    const s = get();
+    const valid = [realWidth, realHeight, resolution].every(v => Number.isFinite(v) && v > 0);
+    if (!valid) return;   // пустой/нулевой ввод не должен схлопывать все точки
+    const sx = (realWidth * resolution) / (s.realWidth * s.resolution);
+    const sy = (realHeight * resolution) / (s.realHeight * s.resolution);
+    const mv = <T extends { x: number; y: number }>(p: T): T => ({ ...p, x: p.x * sx, y: p.y * sy });
+    set({
+      realWidth, realHeight, resolution,
+      points: s.points.map(mv),
+      connections: s.connections.map(c => (c.waypoints ? { ...c, waypoints: c.waypoints.map(mv) } : c)),
+      polygons: s.polygons.map(pg => ({ ...pg, points: pg.points.map(mv) })),
+    });
     get().saveHistory();
   },
 
