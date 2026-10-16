@@ -100,6 +100,20 @@ def test_exit_step_carries_path_and_real_length():
     assert s.instruction == "Выйдите на улицу через Выход (~500 м по улице)"
 
 
+def test_route_starting_at_an_exit_node_also_carries_the_outdoor_path():
+    # Типичный случай приложения: маршрут «от входа до аудитории» начинается прямо с выхода.
+    r = gs.route(_world([dict(distance_m=500.0, path=PATH)]), from_node=1002, to_object=201)
+    first = r.steps[0]
+    assert first.outdoor_path == PATH
+    assert first.distance_m == 500.0
+    assert first.instruction == "Выйдите из Выход (~500 м по улице)"
+
+
+def test_route_starting_at_an_exit_reports_real_length_without_penalty():
+    r = gs.route(_world([dict(distance_m=40.0)], same_building=True), from_node=1002, to_object=201)
+    assert r.steps[0].distance_m == 40.0
+
+
 def test_reverse_direction_reverses_the_path():
     r = _route(_world([dict(distance_m=500.0, path=PATH)]), frm=201, to=101)
     s = next(s for s in r.steps if s.outdoor_path)

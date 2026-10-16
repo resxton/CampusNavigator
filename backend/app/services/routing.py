@@ -555,15 +555,27 @@ def _build_steps(
         if is_first:
             name = node.name or ""
             direction = _look_ahead_direction(node, pwc[i + 1:])
+            instr = f"Выйдите из {name}" if name else "Начните маршрут"
+            step_dist = round(cost_forward, 1)
+            step_path = None
+            # Маршрут, начатый прямо с выхода, сразу идёт по улице: уличный участок — в этом же шаге.
+            if (outdoor_paths and next_node is not None and node.node_type == "exit"
+                    and next_node.node_type == "exit" and next_node.plan_id != node.plan_id):
+                outdoor = outdoor_paths.get((node.id, next_node.id))
+                if outdoor is not None:
+                    step_dist = round(outdoor[0], 1)   # реальная длина, без штрафа «лучше внутри»
+                    step_path = outdoor[1] or None
+                    instr += f" (~{round(outdoor[0])} м по улице)"
             result.append(RouteStepData(
                 step=step_num,
-                instruction=f"Выйдите из {name}" if name else "Начните маршрут",
+                instruction=instr,
                 direction=direction,
-                distance_m=round(cost_forward, 1),
+                distance_m=step_dist,
                 node_id=node.id, node_type=node.node_type, node_name=node.name,
                 plan_id=node.plan_id, floor_name=node.floor_name,
                 x=node.x, y=node.y, lat=node.lat, lon=node.lon,
                 building_name=node.building_name,
+                outdoor_path=step_path,
             ))
             step_num += 1
             i += 1
