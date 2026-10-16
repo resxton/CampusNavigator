@@ -1,0 +1,155 @@
+/*
+ * Дизайн-токены. Единственное место, где разрешены «сырые» hex-значения.
+ * Тёмную тему можно добавить одним блоком :root[data-theme="dark"] { … },
+ * переопределив только семантические токены ниже.
+ *
+ * Брейкпоинты (дублируются в src/ui/breakpoints.ts):
+ *   desktop  >= 1280px
+ *   compact  1024–1279px
+ *   tablet   768–1023px
+ *   phone    < 768px
+ */
+:root {
+  color-scheme: light;
+
+  /* ---- Цвета: поверхности ---- */
+  --color-bg: #F8FAFC;            /* фон приложения */
+  --color-surface: #FFFFFF;       /* карточки, панели, поля */
+  --color-surface-sunken: #F1F5F9;/* вложенные области, hover строк */
+  --color-surface-strong: #E2E8F0;/* нажатое состояние нейтральных элементов */
+  --color-overlay: rgba(15, 23, 42, 0.5);
+
+  /* ---- Цвета: границы ---- */
+  --color-border: #E2E8F0;        /* декоративные разделители */
+  --color-border-strong: #CBD5E1; /* границы карточек */
+  --color-border-control: #64748B;/* границы полей ввода (≥3:1 для не-текста) */
+
+  /* ---- Цвета: текст ---- */
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-disabled: #94A3B8;
+  --color-text-inverse: #FFFFFF;
+
+  /* ---- Акцент ---- */
+  --color-accent: #1D4ED8;
+  --color-accent-hover: #1E40AF;
+  --color-accent-active: #1E3A8A;
+  --color-accent-soft: #EFF6FF;
+  --color-accent-soft-border: #BFDBFE;
+  --color-accent-text: #1E40AF;   /* акцентный текст на светлом/soft фоне */
+  --color-on-accent: #FFFFFF;
+
+  /* ---- Семантика ---- */
+  --color-danger: #B91C1C;
+  --color-danger-hover: #991B1B;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-soft-border: #FECACA;
+  --color-danger-text: #991B1B;
+
+  --color-warning: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-warning-soft-border: #FDE68A;
+  --color-warning-text: #78350F;
+
+  --color-success: #15803D;
+  --color-success-soft: #F0FDF4;
+  --color-success-soft-border: #BBF7D0;
+  --color-success-text: #14532D;
+
+  --color-info-soft: var(--color-accent-soft);
+  --color-info-soft-border: var(--color-accent-soft-border);
+  --color-info-text: var(--color-accent-text);
+
+  --color-focus-ring: #1D4ED8;
+
+  /* ---- Типы узлов на карте (≥3:1 на белом; различимы также формой иконки) ---- */
+  --node-room: #1D63D8;
+  --node-corridor: #0369A1;
+  --node-stairs: #7E22CE;
+  --node-elevator: #15803D;
+  --node-exit: #C62828;
+  --node-toilet: #0E7490;
+  --node-passage: #B45309;
+
+  /* ---- Оверлеи холста (CANVAS_COLORS в constants.ts) ---- */
+  --canvas-measure: #15803D;
+  --canvas-route: #DC2626;
+  --canvas-delete: #B91C1C;
+  --canvas-select: #1D4ED8;
+  --canvas-bind-active: #D97706;
+  --canvas-bind-hint: #059669;
+  --canvas-bind-inactive: #64748B;
+
+  /* ---- Типографика ---- */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --text-caption: 14px;
+  --text-body: 16px;
+  --text-title-s: 18px;
+  --text-title: 22px;
+  --text-headline: 28px;
+
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* ---- Отступы (шаг 4px) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* ---- Радиусы ---- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+
+  /* ---- Тени ---- */
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-2: 0 4px 12px rgba(15, 23, 42, 0.12);
+  --shadow-3: 0 12px 32px rgba(15, 23, 42, 0.20);
+
+  /* ---- Размеры контролов ---- */
+  --control-h: 44px;
+  --control-h-lg: 52px;
+  --hit-min: 44px;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+
+  /* ---- Анимации ---- */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Слои ---- */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-drawer: 300;
+  --z-dialog: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* ---- Ширины панелей ---- */
+  --w-rail: 88px;
+  --w-inspector: 360px;
+  --w-drawer: 400px;
+}
+
+/* Узкие экраны: панели занимают почти всю ширину */
+@media (max-width: 1279px) {
+  :root { --w-inspector: 320px; }
+}
+@media (max-width: 767px) {
+  :root { --w-inspector: 100vw; --w-drawer: 100vw; --w-rail: 72px; }
+}
