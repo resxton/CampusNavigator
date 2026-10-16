@@ -38,6 +38,15 @@ python run.py
 
 API поднимется на `http://localhost:8000`, Swagger — `http://localhost:8000/docs`.
 
+## Тесты
+
+Golden-тесты маршрутизации (`tests/test_routing_golden.py`) не требуют Postgres и MinIO: граф строится из офлайн-экспортов в `tests/fixtures/` и сверяется с ответами живого `POST /mobile/route` (те же фикстуры использует iOS-порт).
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## Структура
 
 ```text
@@ -67,10 +76,10 @@ main.py              — точка входа (app = FastAPI(...))
 | Префикс       | Назначение                                                | Авторизация                          |
 | ------------- | --------------------------------------------------------- | ------------------------------------ |
 | `/auth/*`     | Регистрация, логин, профиль, смена пароля                 | JWT (где нужен)                      |
-| `/admin/*`    | Редактор: дерево, CRUD узлов, граф плана, объекты, фото   | нет\*                                |
+| `/admin/*`    | Редактор: дерево, CRUD узлов, граф плана, объекты, фото   | JWT + `is_admin`                     |
 | `/mobile/*`   | Поиск, дерево, план этажа, маршрут                        | опц. JWT (только для `avoid_stairs`) |
 
-\* Защита `/admin/*` запланирована, сейчас открыто на чтение и запись — рассчитано на доверенную сеть.
+`/admin/*` требует Bearer-токен пользователя с `is_admin=true` (см. «Авторизация»).
 
 ### Ключевые мобильные эндпоинты
 
@@ -78,6 +87,12 @@ main.py              — точка входа (app = FastAPI(...))
 - `GET /mobile/objects/search?q=...&node_type=room|toilet|exit` — поиск; возвращает и Object-ы (комнаты/туалеты), и nav-узлы (выходы) с дискриминатором `kind`
 - `GET /mobile/floors/{id}/plan` — план + полигоны объектов на этаже
 - `POST /mobile/route` — построить маршрут; принимает `from_object_id` или `from_node_id` (аналогично `to_*`); если JWT-токен передан и у юзера `avoid_stairs=true`, лестницы избегаются
+- `GET /mobile/offline/version?structure_id=` — `{version, content_revision}`; поддерживает `ETag`/`If-None-Match` (304)
+- `GET /mobile/offline/export?structure_id=` — полный офлайн-бандл структуры; `ETag` = `version`, `If-None-Match` -> 304. Помимо прежних полей: `schema_version` (формат, сейчас 1), `content_revision`, `campus_id`, `building_id`, `plan.plan_image_path`, `cross_structure_edges` + `external_nav_nodes` (рёбра через границу структуры; `nav_edges` не менялся)
+- `GET /mobile/offline/manifest` — массив по всем структурам: `{structure_id, structure_name, building_id, building_name, campus_id, campus_name, version, content_revision, plan_count, images:[{plan_id, updated_at, size_bytes}]}`; `size_bytes` — MinIO stat с кэшем в памяти процесса по `(object_key, plan.updated_at)`, `null` при недоступности MinIO
+- `GET /mobile/plans/{plan_id}/image` — стабильный URL картинки плана, 307 на актуальный (в т.ч. presigned) URL; 404, если картинки нет
+
+`Structure.content_revision` увеличивается в `app/services/structure_revision.py` (`bump_*`, вызываются до `commit()` в админских хендлерах: граф/размеры плана, объекты, изображения и удаление планов, этажи, переименование структуры/здания/кампуса, межэтажные рёбра) и входит в `version` (при `content_revision = 0` `version` совпадает со старым алгоритмом).
 
 ### Алгоритм маршрута
 
@@ -95,8 +110,8 @@ main.py              — точка входа (app = FastAPI(...))
 
 ## База данных
 
-- ER-диаграмма — `vkrb-rpz/docs/er.png` (если есть; иначе посмотри `docs/` или генерируется из `models.py`).
-- Миграций нет — таблицы создаются автоматически при старте через `Base.metadata.create_all`. Изменения схемы вне разработки делай через `ALTER TABLE` руками.
+- Схема описана в `app/models/models.py` (ER-диаграммы в репозитории нет).
+- Alembic нет. Новые таблицы создаются при старте через `Base.metadata.create_all`; новые колонки в существующих таблицах — идемпотентными `ALTER TABLE ... IF NOT EXISTS` в `ensure_schema()` (`app/main.py`) и ручными скриптами `db/alter_v*.sql`. Миграция v9 (`structure.content_revision`) выполняется автоматически при старте; вручную — `db/alter_v9_structure_revision.sql` (идемпотентна).
 
 ## MinIO
 
@@ -116,9 +131,9 @@ docker compose up --build api -d
 
 ## Авторизация
 
-JWT через `python-jose`, пароли — `bcrypt`. Время жизни токена — 7 суток (`auth_service.py:ACCESS_TOKEN_EXPIRE_DAYS`). Клиент должен слать `Authorization: Bearer <token>`.
+JWT через `python-jose`, пароли — `bcrypt`. Время жизни токена — 14 суток по умолчанию (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, см. `app/config.py`). Клиент должен слать `Authorization: Bearer <token>`.
 
-`/admin/*` пока **открыты**. Это намеренно: редактор используется в доверенной сети. Если нужно закрыть — раскомментируй `Depends(get_current_user)` в `app/api/admin/__init__.py`.
+Все `/admin/*`-роутеры защищены зависимостью `get_current_admin` (`app/api/deps.py`): нужен валидный токен **и** `is_admin=true`. `/auth/register` создаёт обычного пользователя; права админа выдаются только напрямую в БД (`UPDATE "user" SET is_admin = true WHERE email = '...'`, см. [DEPLOY.md](../DEPLOY.md)). `/mobile/*` авторизации не требует.
 
 ## Бэкап БД
 

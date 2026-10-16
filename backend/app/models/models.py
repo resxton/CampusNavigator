@@ -42,6 +42,8 @@ class Structure(Base):
     minio_object_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     mime_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Растёт при любой правке, попадающей в офлайн-экспорт (см. services/structure_revision.py)
+    content_revision: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
 
     building: Mapped["Building"] = relationship(back_populates="structures")
     floors: Mapped[list["Floor"]] = relationship(back_populates="structure", cascade="all, delete-orphan")

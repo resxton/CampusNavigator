@@ -2,8 +2,9 @@ import hashlib
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import case, func
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_db, get_optional_user
@@ -31,8 +32,11 @@ from app.schemas.mobile import (
     MobileObjectTypeShort,
     MobilePlanInfo,
     MobileStructureItem,
+    OfflineCrossStructureEdgeOut,
     OfflineExportResponse,
     OfflineFloorOut,
+    OfflineManifestImage,
+    OfflineManifestStructure,
     OfflineNavEdgeOut,
     OfflineNavNodeOut,
     OfflineObjectOut,
@@ -43,7 +47,7 @@ from app.schemas.mobile import (
     RouteResponse,
     RouteStep,
 )
-from app.services.minio_service import effective_photo_url
+from app.services.minio_service import effective_photo_url, object_size
 from app.services.routing import compute_route
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
@@ -410,61 +414,204 @@ def _structure_or_404(db: Session, structure_id: int) -> Structure:
     return structure
 
 
-def _compute_version(db: Session, plan_ids: list[int]) -> str:
-    """
-    Cheap change-detection signature — NOT a content hash, just enough to answer
-    "did anything change since I downloaded this?" without transferring the export.
+OFFLINE_SCHEMA_VERSION = 1
 
-    Plan/Object rows carry updated_at, so those roll in directly. NavNode/NavEdge
-    don't (no migration for it yet) — but the graph editor always fully replaces a
-    plan's nodes/edges on save (delete + reinsert, see admin/graph.py:save_plan_graph),
-    so their fresh autoincrement ids change on every edit; max(id) doubles as a
-    cheap edit signal.
-    """
-    if not plan_ids:
-        return "empty"
 
-    plan_agg = (
-        db.query(func.max(Plan.updated_at), func.count(Plan.id))
-        .filter(Plan.id.in_(plan_ids))
-        .one()
-    )
-    object_agg = (
-        db.query(func.max(Object.updated_at), func.count(Object.id))
-        .filter(Object.plan_id.in_(plan_ids))
-        .one()
-    )
-    node_agg = (
-        db.query(func.max(NavNode.id), func.count(NavNode.id))
-        .filter(NavNode.plan_id.in_(plan_ids))
-        .one()
-    )
-    edge_agg = (
-        db.query(func.max(NavEdge.id), func.count(NavEdge.id))
-        .join(NavNode, NavEdge.from_node_id == NavNode.id)
-        .filter(NavNode.plan_id.in_(plan_ids))
-        .one()
-    )
+def _digest_version(plan_agg, object_agg, node_agg, edge_agg, content_revision: int) -> str:
+    """
+    Чистая функция свёртки агрегатов в version. Для content_revision == 0 результат
+    байт-в-байт совпадает с прежним (до введения content_revision), чтобы уже скачанные
+    клиентами структуры не считались устаревшими до первой правки.
+    """
+    if not plan_agg[1]:
+        return "empty" if content_revision <= 0 else f"empty-{content_revision}"
     raw = "|".join(str(part) for group in (plan_agg, object_agg, node_agg, edge_agg) for part in group)
+    if content_revision > 0:
+        raw += f"|r{content_revision}"
     return hashlib.md5(raw.encode()).hexdigest()
 
 
+def _compute_versions(db: Session, structures: list[Structure]) -> dict[int, str]:
+    """
+    Cheap change-detection signature per structure — NOT a content hash, just enough to
+    answer "did anything change since I downloaded this?" without transferring the export.
+
+    Plan/Object rows carry updated_at, so those roll in directly. NavNode/NavEdge
+    don't — but the graph editor always fully replaces a plan's nodes/edges on save
+    (delete + reinsert, see admin/graph.py:save_plan_graph), so fresh autoincrement ids
+    change on every edit; max(id) doubles as an edit signal. On top of that
+    Structure.content_revision is bumped by every editor mutation (renames, floors,
+    objects, images, ...), see services/structure_revision.py.
+    """
+    if not structures:
+        return {}
+    ids = [s.id for s in structures]
+
+    plan_aggs = {
+        r[0]: (r[1], r[2])
+        for r in db.query(Floor.structure_id, func.max(Plan.updated_at), func.count(Plan.id))
+        .join(Plan, Plan.floor_id == Floor.id)
+        .filter(Floor.structure_id.in_(ids))
+        .group_by(Floor.structure_id).all()
+    }
+    object_aggs = {
+        r[0]: (r[1], r[2])
+        for r in db.query(Floor.structure_id, func.max(Object.updated_at), func.count(Object.id))
+        .join(Plan, Plan.floor_id == Floor.id)
+        .join(Object, Object.plan_id == Plan.id)
+        .filter(Floor.structure_id.in_(ids))
+        .group_by(Floor.structure_id).all()
+    }
+    node_aggs = {
+        r[0]: (r[1], r[2])
+        for r in db.query(Floor.structure_id, func.max(NavNode.id), func.count(NavNode.id))
+        .join(Plan, Plan.floor_id == Floor.id)
+        .join(NavNode, NavNode.plan_id == Plan.id)
+        .filter(Floor.structure_id.in_(ids))
+        .group_by(Floor.structure_id).all()
+    }
+    edge_aggs = {
+        r[0]: (r[1], r[2])
+        for r in db.query(Floor.structure_id, func.max(NavEdge.id), func.count(NavEdge.id))
+        .join(Plan, Plan.floor_id == Floor.id)
+        .join(NavNode, NavNode.plan_id == Plan.id)
+        .join(NavEdge, NavEdge.from_node_id == NavNode.id)
+        .filter(Floor.structure_id.in_(ids))
+        .group_by(Floor.structure_id).all()
+    }
+    empty = (None, 0)
+    return {
+        s.id: _digest_version(
+            plan_aggs.get(s.id, empty),
+            object_aggs.get(s.id, empty),
+            node_aggs.get(s.id, empty),
+            edge_aggs.get(s.id, empty),
+            s.content_revision or 0,
+        )
+        for s in structures
+    }
+
+
+def _etag_for(version: str) -> str:
+    return f'"{version}"'
+
+
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    if not if_none_match:
+        return False
+    for candidate in if_none_match.split(","):
+        candidate = candidate.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == etag:
+            return True
+    return False
+
+
+_CACHE_HEADERS = {"Cache-Control": "private, no-cache"}
+
+
 @router.get("/offline/version", response_model=OfflineVersionResponse)
-def get_offline_version(structure_id: int, db: Session = Depends(get_db)):
+def get_offline_version(
+    structure_id: int,
+    response: Response,
+    if_none_match: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
     structure = _structure_or_404(db, structure_id)
-    plan_ids = [
-        p.id for p in
-        db.query(Plan.id).join(Floor, Plan.floor_id == Floor.id)
-        .filter(Floor.structure_id == structure.id).all()
-    ]
-    return OfflineVersionResponse(version=_compute_version(db, plan_ids))
+    version = _compute_versions(db, [structure])[structure.id]
+    etag = _etag_for(version)
+    if _etag_matches(if_none_match, etag):
+        return Response(status_code=304, headers={"ETag": etag, **_CACHE_HEADERS})
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = _CACHE_HEADERS["Cache-Control"]
+    return OfflineVersionResponse(version=version, content_revision=structure.content_revision or 0)
+
+
+@router.get("/offline/manifest", response_model=list[OfflineManifestStructure])
+def get_offline_manifest(db: Session = Depends(get_db)):
+    """
+    Лёгкий каталог всех структур для экрана офлайн-карт: версии (для индикатора обновлений),
+    число планов и список картинок с updated_at/size_bytes (для оценки размера и дельта-докачки).
+    size_bytes берётся через MinIO stat с кэшем по (object_key, plan.updated_at); при
+    недоступности MinIO — null (и в рамках вызова повторные stat не пробуем).
+    """
+    structures = (
+        db.query(Structure)
+        .options(joinedload(Structure.building).joinedload(Building.campus))
+        .order_by(Structure.id)
+        .all()
+    )
+    versions = _compute_versions(db, structures)
+
+    plans_by_structure: dict[int, list[Plan]] = {}
+    for structure_id, plan in (
+        db.query(Floor.structure_id, Plan)
+        .join(Plan, Plan.floor_id == Floor.id)
+        .order_by(Plan.id)
+        .all()
+    ):
+        plans_by_structure.setdefault(structure_id, []).append(plan)
+
+    minio_ok = True
+    out: list[OfflineManifestStructure] = []
+    for s in structures:
+        plans = plans_by_structure.get(s.id, [])
+        images: list[OfflineManifestImage] = []
+        for plan in plans:
+            if not plan.minio_object_key:
+                continue
+            size = None
+            if minio_ok:
+                token = plan.updated_at.isoformat() if plan.updated_at else ""
+                size = object_size(plan.minio_object_key, token)
+                if size is None:
+                    minio_ok = False
+            images.append(OfflineManifestImage(plan_id=plan.id, updated_at=plan.updated_at, size_bytes=size))
+        out.append(OfflineManifestStructure(
+            structure_id=s.id,
+            structure_name=s.name,
+            building_id=s.building.id,
+            building_name=s.building.name,
+            campus_id=s.building.campus.id,
+            campus_name=s.building.campus.name,
+            version=versions[s.id],
+            content_revision=s.content_revision or 0,
+            plan_count=len(plans),
+            images=images,
+        ))
+    return out
+
+
+@router.get("/plans/{plan_id}/image")
+def get_plan_image(plan_id: int, db: Session = Depends(get_db)):
+    """Стабильный URL картинки плана: 307 на актуальный (в т.ч. presigned) URL."""
+    plan = db.query(Plan).filter(Plan.id == plan_id).one_or_none()
+    url = effective_photo_url(plan.photo_url, plan.minio_object_key) if plan else None
+    if not url:
+        raise HTTPException(status_code=404, detail="Plan image not found")
+    return RedirectResponse(url, status_code=307, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/offline/export", response_model=OfflineExportResponse)
-def export_offline_bundle(structure_id: int, db: Session = Depends(get_db)):
+def export_offline_bundle(
+    structure_id: int,
+    response: Response,
+    if_none_match: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
     structure = _structure_or_404(db, structure_id)
     building = structure.building
     campus = building.campus
+
+    version = _compute_versions(db, [structure])[structure.id]
+    etag = _etag_for(version)
+    if _etag_matches(if_none_match, etag):
+        return Response(status_code=304, headers={"ETag": etag, **_CACHE_HEADERS})
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = _CACHE_HEADERS["Cache-Control"]
 
     floors = (
         db.query(Floor)
@@ -482,10 +629,12 @@ def export_offline_bundle(structure_id: int, db: Session = Depends(get_db)):
         if plan is not None:
             w = plan.real_width * plan.resolution if plan.real_width and plan.resolution else None
             h = plan.real_height * plan.resolution if plan.real_height and plan.resolution else None
+            has_image = bool(plan.minio_object_key or plan.photo_url)
             plan_out = OfflinePlanOut(
                 id=plan.id,
                 floor_id=f.id,
                 photo_url=effective_photo_url(plan.photo_url, plan.minio_object_key),
+                plan_image_path=f"/mobile/plans/{plan.id}/image" if has_image else None,
                 real_width=plan.real_width,
                 real_height=plan.real_height,
                 resolution=plan.resolution,
@@ -518,6 +667,60 @@ def export_offline_bundle(structure_id: int, db: Session = Depends(get_db)):
         for e in nav_edges
     ]
 
+    # Рёбра через границу структуры. nav_edges выше берёт только рёбра с from_node в этой
+    # структуре (to_node может быть снаружи — "висящий" конец); рёбра, у которых снаружи
+    # from_node, в экспорт не попадали вовсе. Новые поля содержат оба случая и узлы
+    # внешних концов; существующие поля не менялись.
+    own_node_ids = {n.id for n in nav_nodes}
+    cross_edges_out: list[OfflineCrossStructureEdgeOut] = []
+    external_nodes_out: list[OfflineNavNodeOut] = []
+    if own_node_ids:
+        touching = (
+            db.query(NavEdge)
+            .filter(or_(NavEdge.from_node_id.in_(own_node_ids), NavEdge.to_node_id.in_(own_node_ids)))
+            .all()
+        )
+        crossing = [
+            e for e in touching
+            if (e.from_node_id in own_node_ids) != (e.to_node_id in own_node_ids)
+        ]
+        if crossing:
+            ext_ids = {
+                e.to_node_id if e.from_node_id in own_node_ids else e.from_node_id for e in crossing
+            }
+            ext = {
+                n.id: (n, sid)
+                for n, sid in db.query(NavNode, Floor.structure_id)
+                .join(Plan, NavNode.plan_id == Plan.id)
+                .join(Floor, Plan.floor_id == Floor.id)
+                .filter(NavNode.id.in_(ext_ids))
+                .all()
+            }
+            plan_of_own = {n.id: n.plan_id for n in nav_nodes}
+
+            def end_info(node_id: int) -> tuple[int, int]:
+                if node_id in own_node_ids:
+                    return plan_of_own[node_id], structure.id
+                node, sid = ext[node_id]
+                return node.plan_id, sid
+
+            for e in crossing:
+                from_plan, from_sid = end_info(e.from_node_id)
+                to_plan, to_sid = end_info(e.to_node_id)
+                cross_edges_out.append(OfflineCrossStructureEdgeOut(
+                    id=e.id, from_node_id=e.from_node_id, to_node_id=e.to_node_id,
+                    distance=e.distance, weight=e.weight, waypoints=e.waypoints,
+                    from_plan_id=from_plan, to_plan_id=to_plan,
+                    from_structure_id=from_sid, to_structure_id=to_sid,
+                ))
+            external_nodes_out = [
+                OfflineNavNodeOut(
+                    id=n.id, plan_id=n.plan_id, x=n.x, y=n.y, name=n.name,
+                    node_type=n.node_type, lat=n.lat, lon=n.lon,
+                )
+                for n, _ in ext.values()
+            ]
+
     objects = (
         db.query(Object)
         .options(joinedload(Object.object_type))
@@ -544,15 +747,21 @@ def export_offline_bundle(structure_id: int, db: Session = Depends(get_db)):
     ]
 
     return OfflineExportResponse(
-        version=_compute_version(db, plan_ids),
+        schema_version=OFFLINE_SCHEMA_VERSION,
+        version=version,
+        content_revision=structure.content_revision or 0,
         structure_id=structure.id,
         structure_name=structure.name,
+        building_id=building.id,
         building_name=building.name,
+        campus_id=campus.id,
         campus_name=campus.name,
         floors=floors_out,
         nav_nodes=nav_nodes_out,
         nav_edges=nav_edges_out,
         objects=objects_out,
+        cross_structure_edges=cross_edges_out,
+        external_nav_nodes=external_nodes_out,
     )
 
 

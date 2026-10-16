@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_admin, get_db
 from app.models import Building, Campus, Floor, Object, Plan, Structure
 from app.services.image_service import optimize_plan_image
+from app.services.structure_revision import bump_for_plan
 from app.services.minio_service import (
     delete_object,
     effective_photo_url,
@@ -203,6 +204,7 @@ async def replace_plan_image(
     plan.minio_object_key = new_key
     plan.mime_type = content_type
     plan.photo_url = effective_photo_url(None, new_key)
+    bump_for_plan(db, plan.id)
     db.commit()
 
     return {
@@ -225,6 +227,7 @@ def delete_plan_image(plan_id: int, db: Session = Depends(get_db)):
     plan.minio_object_key = None
     plan.mime_type = None
     plan.photo_url = None
+    bump_for_plan(db, plan.id)
     db.commit()
     return {"status": "deleted", "photo_url": None}
 
@@ -243,6 +246,7 @@ def delete_plan(plan_id: int, db: Session = Depends(get_db)):
     if plan.minio_object_key:
         delete_object(plan.minio_object_key)
 
+    bump_for_plan(db, plan.id)
     db.delete(plan)
     try:
         db.commit()

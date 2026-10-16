@@ -38,11 +38,6 @@ PASSAGE_COST = 5.0
 # there, going outside is the only route.
 SAME_BUILDING_OUTDOOR_PENALTY = 80.0
 
-# Douglas-Peucker epsilon in editor-canvas pixels.
-# Points that deviate less than this from the straight line are removed.
-# At 30 px/m this is ~17 cm — removes straight-corridor noise, preserves arcs.
-POLYLINE_SIMPLIFY_EPSILON = 5.0
-
 # Direction values for mobile icons
 DIR_START = "start"
 DIR_DESTINATION = "destination"
@@ -145,9 +140,8 @@ def _load_graph(
         .all()
     )
 
-    nodes: dict[int, _Node] = {}
-    for nav_node, floor_id, floor_name, floor_sort_order, structure_name, building_name, plan_resolution in rows:
-        nodes[nav_node.id] = _Node(
+    node_list = [
+        _Node(
             id=nav_node.id,
             plan_id=nav_node.plan_id,
             floor_id=floor_id,
@@ -163,30 +157,65 @@ def _load_graph(
             lat=nav_node.lat,
             lon=nav_node.lon,
         )
+        for nav_node, floor_id, floor_name, floor_sort_order, structure_name, building_name, plan_resolution in rows
+    ]
+    edge_list = [
+        _EdgeData(e.from_node_id, e.to_node_id, e.distance, e.weight, e.waypoints)
+        for e in db.query(NavEdge).all()
+    ]
+    return build_graph(node_list, edge_list)
+
+
+@dataclass
+class _EdgeData:
+    from_node_id: int
+    to_node_id: int
+    distance: float
+    weight: float
+    waypoints: Optional[list[dict]] = None
+
+
+def build_graph(
+    node_list: list[_Node],
+    edge_list: list[_EdgeData],
+) -> tuple[
+    dict[int, list[tuple[int, float]]],
+    dict[int, _Node],
+    dict[tuple[int, int], float],
+    dict[tuple[int, int], list[dict]],
+]:
+    """Pure graph construction from plain data (no DB session). See _load_graph."""
+    nodes: dict[int, _Node] = {n.id: n for n in node_list}
 
     adjacency: dict[int, list[tuple[int, float]]] = {nid: [] for nid in nodes}
     edge_costs: dict[tuple[int, int], float] = {}
     edge_waypoints: dict[tuple[int, int], list[dict]] = {}
 
-    for edge in db.query(NavEdge).all():
+    # Parallel edges between the same pair keep the cheapest cost in edge_costs (matching what
+    # Dijkstra sees via adjacency), so step distances do not depend on edge order.
+    for edge in edge_list:
         cost = edge.distance * edge.weight
         if edge.from_node_id in adjacency and edge.to_node_id in adjacency:
             adjacency[edge.from_node_id].append((edge.to_node_id, cost))
             adjacency[edge.to_node_id].append((edge.from_node_id, cost))
             key = (min(edge.from_node_id, edge.to_node_id),
                    max(edge.from_node_id, edge.to_node_id))
-            edge_costs[key] = cost
+            edge_costs[key] = min(cost, edge_costs.get(key, cost))
             if edge.waypoints:
                 edge_waypoints[(edge.from_node_id, edge.to_node_id)] = edge.waypoints
 
     # Inter-floor virtual edges (stairs/elevator scoped to same structure)
+    # Determinism is part of the spec (the Swift port mirrors it): nodes are visited in id
+    # order and groups are processed in key order, so edge order never depends on input order.
     inter_floor: dict[tuple[str, str, str], list[int]] = defaultdict(list)
-    for nid, node in nodes.items():
+    for nid in sorted(nodes):
+        node = nodes[nid]
         if node.node_type in INTER_FLOOR_TYPES and node.name:
             inter_floor[(node.name, node.node_type,
                          node.structure_name)].append(nid)
 
-    for group in inter_floor.values():
+    for key in sorted(inter_floor):
+        group = inter_floor[key]
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
                 a, b = group[i], group[j]
@@ -199,15 +228,17 @@ def _load_graph(
                     adjacency[a].append((b, cost))
                     adjacency[b].append((a, cost))
                     key = (min(a, b), max(a, b))
-                    edge_costs[key] = cost
+                    edge_costs[key] = min(cost, edge_costs.get(key, cost))
 
     # Cross-structure passage virtual edges (scoped to same building)
     passages: dict[tuple[str, str], list[int]] = defaultdict(list)
-    for nid, node in nodes.items():
+    for nid in sorted(nodes):
+        node = nodes[nid]
         if node.node_type == "passage" and node.name:
             passages[(node.name, node.building_name)].append(nid)
 
-    for group in passages.values():
+    for key in sorted(passages):
+        group = passages[key]
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
                 a, b = group[i], group[j]
@@ -215,12 +246,13 @@ def _load_graph(
                     adjacency[a].append((b, PASSAGE_COST))
                     adjacency[b].append((a, PASSAGE_COST))
                     key = (min(a, b), max(a, b))
-                    edge_costs[key] = PASSAGE_COST
+                    edge_costs[key] = min(PASSAGE_COST, edge_costs.get(key, PASSAGE_COST))
 
     # Cross-building outdoor edges: connect exit nodes across different structures
     # using GPS distance as edge cost
-    exit_nodes = [n for n in nodes.values()
-                  if n.node_type == "exit" and n.lat is not None and n.lon is not None]
+    exit_nodes = [nodes[nid] for nid in sorted(nodes)
+                  if nodes[nid].node_type == "exit"
+                  and nodes[nid].lat is not None and nodes[nid].lon is not None]
     for i in range(len(exit_nodes)):
         for j in range(i + 1, len(exit_nodes)):
             a, b = exit_nodes[i], exit_nodes[j]
@@ -239,7 +271,7 @@ def _load_graph(
             adjacency[a.id].append((b.id, cost))
             adjacency[b.id].append((a.id, cost))
             key = (min(a.id, b.id), max(a.id, b.id))
-            edge_costs[key] = cost
+            edge_costs[key] = min(cost, edge_costs.get(key, cost))
 
     return adjacency, nodes, edge_costs, edge_waypoints
 
@@ -255,6 +287,9 @@ def _dijkstra(
     Multi-source, multi-destination Dijkstra.
     All start nodes are initialised at distance 0 (virtual common source).
     Returns the shortest (cost, path) over all (start, end) combinations.
+
+    Deterministic: heap entries are (cost, node_id), so equal-cost nodes pop in id order, and
+    the best end node is chosen by (cost, id). OfflineRoutingDijkstra.swift mirrors this.
     """
     dist: dict[int, float] = {}
     prev: dict[int, Optional[int]] = {}
@@ -542,7 +577,7 @@ def _build_steps(
             if arrived_from_other_floor:
                 # Arrival on destination floor → exit stairwell with look-ahead direction
                 direction = _look_ahead_direction(node, pwc[i + 1:])
-                instr = f"Выйдите из лестничной клетки".strip()
+                instr = "Выйдите из лестничной клетки"
             elif leaving_to_other_floor:
                 # Departure to another floor
                 direction = _vertical_direction(
@@ -574,7 +609,7 @@ def _build_steps(
 
             if arrived_from_other_floor:
                 direction = _look_ahead_direction(node, pwc[i + 1:])
-                instr = f"Выйдите из лифта".strip()
+                instr = "Выйдите из лифта"
             elif leaving_to_other_floor:
                 direction = _vertical_direction(
                     node, next_node, is_elevator=True)
@@ -676,57 +711,6 @@ def _build_steps(
     return result
 
 
-# ── Polyline simplification ───────────────────────────────────────────────────
-
-def _simplify_polyline(path_nodes: list["_Node"], epsilon: float) -> list[dict]:
-    """All nodes are kept as-is — corridor shape is defined by node density in the editor."""
-    return [{"x": n.x, "y": n.y} for n in path_nodes]
-
-
-def _douglas_peucker(points: list[dict], epsilon: float) -> list[dict]:
-    """
-    Ramer–Douglas–Peucker polyline simplification.
-
-    Removes intermediate points whose perpendicular distance from the
-    chord [start, end] is less than epsilon pixels.  Endpoints are always
-    kept.  Works correctly for both straight corridors and arc-shaped ones:
-    arc inflection points that deviate more than epsilon are preserved.
-    """
-    if len(points) <= 2:
-        return list(points)
-
-    x1, y1 = points[0]["x"], points[0]["y"]
-    x2, y2 = points[-1]["x"], points[-1]["y"]
-    dx, dy = x2 - x1, y2 - y1
-    line_len = math.hypot(dx, dy)
-
-    max_dist = 0.0
-    max_idx = 0
-
-    if line_len < 1e-9:
-        # Degenerate: start == end — pick farthest point to avoid collapsing the arc
-        for i in range(1, len(points) - 1):
-            d = math.hypot(points[i]["x"] - x1, points[i]["y"] - y1)
-            if d > max_dist:
-                max_dist = d
-                max_idx = i
-    else:
-        for i in range(1, len(points) - 1):
-            px, py = points[i]["x"], points[i]["y"]
-            # Perpendicular distance from point to line through start/end
-            dist = abs(dy * px - dx * py + x2 * y1 - y2 * x1) / line_len
-            if dist > max_dist:
-                max_dist = dist
-                max_idx = i
-
-    if max_dist > epsilon:
-        left = _douglas_peucker(points[: max_idx + 1], epsilon)
-        right = _douglas_peucker(points[max_idx:],      epsilon)
-        return left[:-1] + right
-    else:
-        return [points[0], points[-1]]
-
-
 # ── Plan metadata ─────────────────────────────────────────────────────────────
 
 @dataclass
@@ -800,6 +784,31 @@ def compute_route(
 
     adjacency, nodes, edge_costs, edge_waypoints = _load_graph(db)
 
+    return _compute_route_on_graph(
+        adjacency, nodes, edge_costs, edge_waypoints, starts, ends,
+        avoid_stairs=avoid_stairs,
+        plan_meta_fn=lambda plan_ids: _plan_meta(db, plan_ids),
+        from_object_id=from_object_id, to_object_id=to_object_id,
+        from_node_id=from_node_id, to_node_id=to_node_id,
+    )
+
+
+def _compute_route_on_graph(
+    adjacency: dict[int, list[tuple[int, float]]],
+    nodes: dict[int, _Node],
+    edge_costs: dict[tuple[int, int], float],
+    edge_waypoints: dict[tuple[int, int], list[dict]],
+    starts: list[int],
+    ends: list[int],
+    *,
+    avoid_stairs: bool,
+    plan_meta_fn,
+    from_object_id: Optional[int] = None,
+    to_object_id: Optional[int] = None,
+    from_node_id: Optional[int] = None,
+    to_node_id: Optional[int] = None,
+) -> RouteData:
+    """Pure core of compute_route: everything after the graph is loaded and endpoints resolved."""
     if avoid_stairs:
         stairs_ids = {nid for nid, n in nodes.items() if n.node_type == "stairs"}
         if stairs_ids:
@@ -821,11 +830,18 @@ def compute_route(
     if not path:
         raise ValueError("No route found between the two objects")
 
+    if avoid_stairs:
+        # Dijkstra's cost includes STAIRS_AVOID_PENALTY on every stairs edge; report the
+        # real walking distance instead (same per-edge costs _build_steps uses).
+        total_dist = sum(
+            edge_costs.get((min(a, b), max(a, b)), 0.0) for a, b in zip(path, path[1:])
+        )
+
     steps = _build_steps(path, nodes, edge_costs)
 
     # Build plan segments (consecutive nodes on the same plan → one polyline)
     plan_ids = {nodes[nid].plan_id for nid in path}
-    metas = _plan_meta(db, plan_ids)
+    metas = plan_meta_fn(plan_ids)
 
     def _segment_polyline(seg_nodes: list[_Node]) -> list[dict]:
         """Build a polyline through seg_nodes, inserting each edge's waypoints between adjacent pair."""

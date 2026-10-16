@@ -5,6 +5,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin, get_db
 from app.models import Building, Campus, Floor, Structure, Plan
 from app.services.minio_service import effective_photo_url
+from app.services.structure_revision import (
+    bump_for_building,
+    bump_for_campus,
+    bump_structure_revision,
+)
 from app.schemas.admin import (
     BuildingCreate,
     BuildingOut,
@@ -55,6 +60,7 @@ def update_campus(campus_id: int, payload: CampusUpdate, db: Session = Depends(g
     if not campus:
         raise HTTPException(status_code=404, detail="Campus not found")
     campus.name = payload.name.strip()
+    bump_for_campus(db, campus.id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -123,6 +129,7 @@ def update_building(building_id: int, payload: BuildingUpdate, db: Session = Dep
     if not building:
         raise HTTPException(status_code=404, detail="Building not found")
     building.name = payload.name.strip()
+    bump_for_building(db, building.id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -189,6 +196,7 @@ def update_structure(structure_id: int, payload: StructureUpdate, db: Session = 
     if not structure:
         raise HTTPException(status_code=404, detail="Structure not found")
     structure.name = payload.name.strip()
+    bump_structure_revision(db, structure.id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -256,6 +264,7 @@ def create_floor(payload: FloorCreate, db: Session = Depends(get_db)):
         db.flush()  # чтобы floor.id появился до создания plan
         plan = Plan(floor_id=floor.id, title=f"{payload.name}")
         db.add(plan)
+        bump_structure_revision(db, payload.structure_id)
         db.commit()
     except IntegrityError as e:
         db.rollback()
@@ -283,6 +292,7 @@ def update_floor(floor_id: int, payload: FloorUpdate, db: Session = Depends(get_
     plan = db.query(Plan).filter(Plan.floor_id == floor_id).one_or_none()
     if plan:
         plan.title = name
+    bump_structure_revision(db, floor.structure_id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -305,6 +315,7 @@ def delete_floor(floor_id: int, db: Session = Depends(get_db)):
     floor = db.query(Floor).filter(Floor.id == floor_id).one_or_none()
     if not floor:
         raise HTTPException(status_code=404, detail="Floor not found")
+    bump_structure_revision(db, floor.structure_id)
     db.delete(floor)
     try:
         db.commit()

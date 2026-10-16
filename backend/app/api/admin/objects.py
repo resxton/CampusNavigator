@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_admin, get_db
 from app.models import Object, ObjectType, Plan
 from app.schemas.admin import ObjectCreate, ObjectOut, ObjectTypeOut, ObjectUpdate
+from app.services.structure_revision import bump_for_plan
 
 router = APIRouter(prefix="/admin", tags=["admin-objects"], dependencies=[Depends(get_current_admin)])
 
@@ -43,6 +44,7 @@ def create_object(payload: ObjectCreate, db: Session = Depends(get_db)):
         description=payload.description,
     )
     db.add(obj)
+    bump_for_plan(db, payload.plan_id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -70,6 +72,7 @@ def update_object(object_id: int, payload: ObjectUpdate, db: Session = Depends(g
     obj.object_type_id = payload.object_type_id
     obj.name = payload.name
     obj.description = payload.description
+    bump_for_plan(db, obj.plan_id)
     try:
         db.commit()
     except IntegrityError as e:
@@ -89,6 +92,7 @@ def delete_object(object_id: int, db: Session = Depends(get_db)):
     obj = db.query(Object).filter(Object.id == object_id).one_or_none()
     if not obj:
         raise HTTPException(status_code=404, detail="Object not found")
+    bump_for_plan(db, obj.plan_id)
     db.delete(obj)
     db.commit()
     return None

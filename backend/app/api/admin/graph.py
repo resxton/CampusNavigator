@@ -30,6 +30,7 @@ from app.schemas.graph import (
     PlanSummary,
 )
 from app.services.minio_service import effective_photo_url
+from app.services.structure_revision import bump_for_nodes, bump_for_plan
 
 router = APIRouter(prefix="/admin", tags=["admin-graph"], dependencies=[Depends(get_current_admin)])
 
@@ -114,6 +115,7 @@ def patch_plan_dimensions(plan_id: int, payload: PlanDimensionsIn, db: Session =
     plan.real_width = payload.real_width
     plan.real_height = payload.real_height
     plan.resolution = payload.resolution
+    bump_for_plan(db, plan_id)
     db.commit()
     db.refresh(plan)
     return _build_graph_out(plan, db)
@@ -240,6 +242,7 @@ def create_cross_floor_edge(payload: CrossFloorEdgeIn, db: Session = Depends(get
         distance=payload.distance, weight=payload.weight,
     )
     db.add(edge)
+    bump_for_nodes(db, [from_node.id, to_node.id])
     db.commit()
     db.refresh(edge)
     cost = round(edge.distance * edge.weight, 2)
@@ -256,6 +259,7 @@ def delete_cross_floor_edge(edge_id: int, db: Session = Depends(get_db)):
     edge = db.query(NavEdge).filter(NavEdge.id == edge_id).one_or_none()
     if not edge:
         raise HTTPException(status_code=404, detail="Edge not found")
+    bump_for_nodes(db, [edge.from_node_id, edge.to_node_id])
     db.delete(edge)
     db.commit()
 
@@ -315,7 +319,15 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
     if payload.editor_settings is not None:
         plan.editor_settings = payload.editor_settings
 
-    # 2. Full replace of nav graph: delete existing nodes (edges cascade-delete)
+    # 2. Full replace of nav graph: delete existing nodes (edges cascade-delete).
+    # Cross-plan edges die with them, which also changes the OTHER end's export.
+    own_node_ids = [r[0] for r in db.query(NavNode.id).filter(NavNode.plan_id == plan_id).all()]
+    if own_node_ids:
+        neighbours = db.query(NavEdge.from_node_id, NavEdge.to_node_id).filter(
+            NavEdge.from_node_id.in_(own_node_ids) | NavEdge.to_node_id.in_(own_node_ids)
+        ).all()
+        own = set(own_node_ids)
+        bump_for_nodes(db, {n for pair in neighbours for n in pair if n not in own})
     db.query(NavNode).filter(NavNode.plan_id == plan_id).delete(synchronize_session=False)
 
     # 3. Insert new nodes and build client_id → db_id mapping
@@ -413,6 +425,9 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
         q = q.filter(~Object.id.in_(listed_ids))
     q.delete(synchronize_session=False)
 
+    # Узлы пересоздаются заново, а у соседних структур могут быть межструктурные рёбра
+    # на старые узлы (они каскадно удалены) — бампим и текущую структуру.
+    bump_for_plan(db, plan_id)
     db.commit()
     db.refresh(plan)
     return _build_graph_out(plan, db)

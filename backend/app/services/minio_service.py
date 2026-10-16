@@ -141,3 +141,28 @@ def delete_object(object_key: str) -> None:
     if not object_exists(object_key):
         return
     client.remove_object(settings.minio_bucket, object_key)
+
+
+# Размеры объектов для офлайн-манифеста. Ключ включает токен версии (plan.updated_at),
+# поэтому замена картинки автоматически инвалидирует запись; stat делается один раз на версию.
+_SIZE_CACHE: dict[tuple[str, str], int] = {}
+_SIZE_CACHE_MAX = 2048
+
+
+def object_size(object_key: str, version_token: str = "") -> int | None:
+    """Размер объекта в байтах (stat_object) с кэшем в памяти процесса; None, если MinIO недоступен."""
+    cache_key = (object_key, version_token)
+    cached = _SIZE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        size = _client().stat_object(settings.minio_bucket, object_key).size
+    except Exception:
+        logger.warning("stat_object failed for key=%s", object_key, exc_info=True)
+        return None
+    if size is None:
+        return None
+    if len(_SIZE_CACHE) >= _SIZE_CACHE_MAX:
+        _SIZE_CACHE.clear()
+    _SIZE_CACHE[cache_key] = int(size)
+    return int(size)

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel
@@ -110,14 +111,17 @@ class MobileFloorPlanResponse(BaseModel):
 
 
 class OfflineVersionResponse(BaseModel):
-    """Cheap "did anything change?" check — see app/api/mobile_offline.py:_compute_version."""
+    """Cheap "did anything change?" check — see app/api/mobile.py:_compute_versions."""
     version: str
+    content_revision: int = 0
 
 
 class OfflinePlanOut(BaseModel):
     id: int
     floor_id: int
     photo_url: Optional[str] = None
+    # Стабильный относительный путь (GET -> 307 на актуальный URL); None, если картинки нет.
+    plan_image_path: Optional[str] = None
     real_width: Optional[float] = None
     real_height: Optional[float] = None
     resolution: Optional[float] = None
@@ -163,16 +167,58 @@ class OfflineObjectOut(BaseModel):
     entry_node_ids: list[int] = []
 
 
+class OfflineCrossStructureEdgeOut(BaseModel):
+    """Ребро, один конец которого в этой структуре, а другой — в другой (старые клиенты поле игнорируют)."""
+    id: int
+    from_node_id: int
+    to_node_id: int
+    distance: float
+    weight: float
+    waypoints: Optional[list[dict]] = None
+    from_plan_id: int
+    to_plan_id: int
+    from_structure_id: int
+    to_structure_id: int
+
+
 class OfflineExportResponse(BaseModel):
+    # Версия формата экспорта (не контента). Растёт только при несовместимых изменениях.
+    schema_version: int = 1
     version: str
+    content_revision: int = 0
     structure_id: int
     structure_name: str
+    building_id: Optional[int] = None
     building_name: str
+    campus_id: Optional[int] = None
     campus_name: str
     floors: list[OfflineFloorOut]
     nav_nodes: list[OfflineNavNodeOut]
     nav_edges: list[OfflineNavEdgeOut]
     objects: list[OfflineObjectOut]
+    # Рёбра через границу структуры и узлы их внешних концов (nav_edges содержит только рёбра,
+    # у которых from_node в этой структуре — с возможно "висящим" to_node).
+    cross_structure_edges: list[OfflineCrossStructureEdgeOut] = []
+    external_nav_nodes: list[OfflineNavNodeOut] = []
+
+
+class OfflineManifestImage(BaseModel):
+    plan_id: int
+    updated_at: Optional[datetime] = None
+    size_bytes: Optional[int] = None
+
+
+class OfflineManifestStructure(BaseModel):
+    structure_id: int
+    structure_name: str
+    building_id: int
+    building_name: str
+    campus_id: int
+    campus_name: str
+    version: str
+    content_revision: int
+    plan_count: int
+    images: list[OfflineManifestImage]
 
 
 class RouteRequest(BaseModel):
