@@ -44,7 +44,7 @@
 
 ~~Сейчас админ-эндпоинты открыты~~ — было так, пока не завели роль администратора:
 
-- В `User` добавлено поле `is_admin` (миграция — идемпотентный `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` в `ensure_schema()`, [main.py](backend/app/main.py), применяется сама при старте контейнера).
+- В `User` добавлено поле `is_admin` (колонка есть в baseline-миграции Alembic, для БД до Alembic её добавляет `run_migrations()` в [migrate.py](backend/app/db/migrate.py); применяется сама при старте контейнера).
 - Новая зависимость `get_current_admin` в [deps.py](backend/app/api/deps.py) — Bearer-токен **и** `is_admin=true`.
 - Она навешена на все 6 admin-роутеров (`locations.py`, `objects.py`, `object_types.py`, `plans.py`, `media.py`, `graph.py`) через `dependencies=[Depends(get_current_admin)]`.
 

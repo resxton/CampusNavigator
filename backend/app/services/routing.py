@@ -3,8 +3,9 @@ Routing service — builds a navigation graph from the DB and finds the shortest
 path between two objects using Dijkstra's algorithm.
 
 Inter-floor connections are handled automatically: nodes of type 'stairs' or
-'elevator' with the same name across different plans are treated as connected
-with a fixed travel-time penalty (INTER_FLOOR_COST metres).
+'elevator' that belong to the same shaft (NavNode.shaft_id) are treated as connected across
+different plans with a travel-time penalty (INTER_FLOOR_COST metres per floor of level
+difference). Nodes without a shaft fall back to the legacy rule: same name + type + structure.
 
 Step collapsing rules:
 - Consecutive corridor nodes on the same plan → single step with total distance
@@ -70,6 +71,9 @@ class _Node:
     plan_resolution: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
+    # Шахта (stairs/elevator) и числовой уровень этажа (Floor.level); None — старые данные
+    shaft_id: Optional[int] = None
+    floor_level: Optional[float] = None
 
 
 @dataclass
@@ -132,7 +136,7 @@ def _load_graph(
 ]:
     rows = (
         db.query(NavNode, Floor.id, Floor.name, Floor.sort_order,
-                 Structure.name, Building.name, Plan.resolution)
+                 Structure.name, Building.name, Plan.resolution, Floor.level)
         .join(Plan, NavNode.plan_id == Plan.id)
         .join(Floor, Plan.floor_id == Floor.id)
         .join(Structure, Floor.structure_id == Structure.id)
@@ -156,8 +160,11 @@ def _load_graph(
             plan_resolution=plan_resolution,
             lat=nav_node.lat,
             lon=nav_node.lon,
+            shaft_id=nav_node.shaft_id,
+            floor_level=floor_level,
         )
-        for nav_node, floor_id, floor_name, floor_sort_order, structure_name, building_name, plan_resolution in rows
+        for (nav_node, floor_id, floor_name, floor_sort_order, structure_name, building_name,
+             plan_resolution, floor_level) in rows
     ]
     edge_list = [
         _EdgeData(e.from_node_id, e.to_node_id, e.distance, e.weight, e.waypoints)
@@ -173,6 +180,25 @@ class _EdgeData:
     distance: float
     weight: float
     waypoints: Optional[list[dict]] = None
+
+
+def vertical_groups(nodes: dict[int, _Node]) -> list[list[int]]:
+    """
+    Groups of stairs/elevator node ids (ascending) that are connected across floors: first one
+    group per shaft (ordered by shaft_id), then legacy groups of shaft-less nodes keyed by
+    (name, type, structure name) in key order. Shared by build_graph and the admin API.
+    """
+    by_shaft: dict[int, list[int]] = defaultdict(list)
+    by_name: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    for nid in sorted(nodes):
+        node = nodes[nid]
+        if node.node_type not in INTER_FLOOR_TYPES:
+            continue
+        if node.shaft_id is not None:
+            by_shaft[node.shaft_id].append(nid)
+        elif node.name:
+            by_name[(node.name, node.node_type, node.structure_name)].append(nid)
+    return [by_shaft[k] for k in sorted(by_shaft)] + [by_name[k] for k in sorted(by_name)]
 
 
 def build_graph(
@@ -204,27 +230,18 @@ def build_graph(
             if edge.waypoints:
                 edge_waypoints[(edge.from_node_id, edge.to_node_id)] = edge.waypoints
 
-    # Inter-floor virtual edges (stairs/elevator scoped to same structure)
+    # Inter-floor virtual edges (stairs/elevator).
     # Determinism is part of the spec (the Swift port mirrors it): nodes are visited in id
     # order and groups are processed in key order, so edge order never depends on input order.
-    inter_floor: dict[tuple[str, str, str], list[int]] = defaultdict(list)
-    for nid in sorted(nodes):
-        node = nodes[nid]
-        if node.node_type in INTER_FLOOR_TYPES and node.name:
-            inter_floor[(node.name, node.node_type,
-                         node.structure_name)].append(nid)
-
-    for key in sorted(inter_floor):
-        group = inter_floor[key]
+    # Nodes of one shaft are linked pairwise (NOT a chain: a 1→9 lift ride stays one step);
+    # nodes without a shaft keep the legacy grouping by (name, type, structure name).
+    groups = vertical_groups(nodes)
+    for group in groups:
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
                 a, b = group[i], group[j]
                 if nodes[a].plan_id != nodes[b].plan_id:
-                    # Cost grows with the number of floors traversed: a lift/stairs from 1 to 9
-                    # should cost 8× as much as a single-floor transition.
-                    floor_diff = max(1, abs(_floor_number(nodes[a].floor_name) -
-                                            _floor_number(nodes[b].floor_name)))
-                    cost = INTER_FLOOR_COST * floor_diff
+                    cost = inter_floor_cost(nodes[a], nodes[b])
                     adjacency[a].append((b, cost))
                     adjacency[b].append((a, cost))
                     key = (min(a, b), max(a, b))
@@ -361,21 +378,42 @@ def _floor_number(floor_name: str) -> int:
     return int(m.group()) if m else 0
 
 
+def _levels(a: _Node, b: _Node) -> tuple[float, float]:
+    """
+    Floor levels of two nodes. Floor.level is used only when BOTH floors have it; otherwise both
+    fall back to the number parsed from the floor name, so a half-filled structure still compares
+    like with like.
+    """
+    if a.floor_level is not None and b.floor_level is not None:
+        return a.floor_level, b.floor_level
+    return float(_floor_number(a.floor_name)), float(_floor_number(b.floor_name))
+
+
+def inter_floor_cost(a: _Node, b: _Node) -> float:
+    """Cost of a stairs/elevator hop: grows with the number of floors crossed (1→9 = 8×)."""
+    la, lb = _levels(a, b)
+    return INTER_FLOOR_COST * max(1.0, abs(la - lb))
+
+
 def _vertical_direction(cur: _Node, nxt: _Node, is_elevator: bool) -> str:
-    going_up = _floor_number(nxt.floor_name) > _floor_number(cur.floor_name)
+    lc, ln = _levels(cur, nxt)
+    going_up = ln > lc
     if is_elevator:
         return DIR_ELEVATOR_UP if going_up else DIR_ELEVATOR_DOWN
     return DIR_STAIRS_UP if going_up else DIR_STAIRS_DOWN
 
 
 def _came_from_other_floor(node: _Node, prev_node: Optional[_Node]) -> bool:
-    """True if we arrived at this node via a virtual inter-floor edge."""
+    """True if we arrived at this node via a virtual inter-floor edge (shaft or same-name)."""
     return (
         prev_node is not None
         and prev_node.node_type == node.node_type
         and prev_node.plan_id != node.plan_id
-        and prev_node.name == node.name
         and node.node_type in INTER_FLOOR_TYPES
+        and (
+            (prev_node.shaft_id is not None and prev_node.shaft_id == node.shaft_id)
+            or prev_node.name == node.name
+        )
     )
 
 

@@ -56,10 +56,14 @@ class FloorCreate(BaseModel):
     structure_id: int
     name: str
     sort_order: int = 0
+    # Числовой уровень этажа (-1 подвал, 2.1 антресоль); null — взять из названия
+    level: Optional[float] = None
 
 
 class FloorUpdate(BaseModel):
-    name: str
+    name: Optional[str] = None
+    # Явный null сбрасывает уровень; если поле не передано — не меняется
+    level: Optional[float] = None
 
 
 class FloorOut(BaseModel):
@@ -68,6 +72,7 @@ class FloorOut(BaseModel):
     structure_id: int
     name: str
     sort_order: int
+    level: Optional[float] = None
     plan_id: Optional[int] = None
     plan_photo_url: Optional[str] = None
 

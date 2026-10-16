@@ -641,13 +641,13 @@ def export_offline_bundle(
                 image_pixel_width=w,
                 image_pixel_height=h,
             )
-        floors_out.append(OfflineFloorOut(id=f.id, name=f.name, sort_order=f.sort_order, plan=plan_out))
+        floors_out.append(OfflineFloorOut(id=f.id, name=f.name, sort_order=f.sort_order, level=f.level, plan=plan_out))
 
     nav_nodes = db.query(NavNode).filter(NavNode.plan_id.in_(plan_ids)).all() if plan_ids else []
     nav_nodes_out = [
         OfflineNavNodeOut(
             id=n.id, plan_id=n.plan_id, x=n.x, y=n.y, name=n.name,
-            node_type=n.node_type, lat=n.lat, lon=n.lon,
+            node_type=n.node_type, lat=n.lat, lon=n.lon, shaft_id=n.shaft_id,
         )
         for n in nav_nodes
     ]
@@ -716,7 +716,7 @@ def export_offline_bundle(
             external_nodes_out = [
                 OfflineNavNodeOut(
                     id=n.id, plan_id=n.plan_id, x=n.x, y=n.y, name=n.name,
-                    node_type=n.node_type, lat=n.lat, lon=n.lon,
+                    node_type=n.node_type, lat=n.lat, lon=n.lon, shaft_id=n.shaft_id,
                 )
                 for n, _ in ext.values()
             ]

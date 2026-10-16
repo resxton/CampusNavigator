@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import REAL, Boolean, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,7 +23,7 @@ class Building(Base):
     __tablename__ = "building"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    campus_id: Mapped[int] = mapped_column(ForeignKey("campus.id", ondelete="CASCADE"), nullable=False)
+    campus_id: Mapped[int] = mapped_column(ForeignKey("campus.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     minio_object_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     mime_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -37,7 +37,7 @@ class Structure(Base):
     __tablename__ = "structure"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    building_id: Mapped[int] = mapped_column(ForeignKey("building.id", ondelete="CASCADE"), nullable=False)
+    building_id: Mapped[int] = mapped_column(ForeignKey("building.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     minio_object_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     mime_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -56,6 +56,9 @@ class Floor(Base):
     structure_id: Mapped[int] = mapped_column(ForeignKey("structure.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     sort_order: Mapped[int] = mapped_column(nullable=False, default=0)
+    # Числовой уровень этажа для маршрутизации (-1 подвал, 2.1 антресоль). NULL — не задан,
+    # тогда номер берётся из имени регэкспом (routing._floor_number).
+    level: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     structure: Mapped["Structure"] = relationship(back_populates="floors")
     plan: Mapped["Plan | None"] = relationship(back_populates="floor", cascade="all, delete-orphan", uselist=False)
@@ -109,7 +112,9 @@ class Object(Base):
         ForeignKey("plan.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    object_type_id: Mapped[int] = mapped_column(ForeignKey("object_type.id", ondelete="RESTRICT"), nullable=False)
+    object_type_id: Mapped[int] = mapped_column(
+        ForeignKey("object_type.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     polygon_points: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # [{"x": 100, "y": 200}, ...]
@@ -126,6 +131,8 @@ class Object(Base):
 
     __table_args__ = (
         UniqueConstraint("plan_id", "object_type_id", "name", name="uq_object_plan_type_name"),
+        # Мёртвая колонка nav_node_id оставлена ради совместимости (см. ObjectEntryNode)
+        Index("idx_object_nav_node", "nav_node_id"),
     )
 
 
@@ -136,10 +143,34 @@ class ObjectEntryNode(Base):
 
     id:          Mapped[int] = mapped_column(primary_key=True)
     object_id:   Mapped[int] = mapped_column(ForeignKey("object.id",   ondelete="CASCADE"), nullable=False)
-    nav_node_id: Mapped[int] = mapped_column(ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False)
+    nav_node_id: Mapped[int] = mapped_column(
+        ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False, index=True
+    )
 
     __table_args__ = (
         UniqueConstraint("object_id", "nav_node_id", name="uq_object_entry_node"),
+    )
+
+
+class Shaft(Base):
+    """
+    Шахта — вертикальная связь (лестница или лифт) между этажами одной структуры.
+    Узлы stairs/elevator с одним shaft_id соединяются виртуальными рёбрами между всеми
+    парами этажей (см. services/routing.build_graph); имена узлов на этажах могут различаться.
+    """
+
+    __tablename__ = "shaft"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    structure_id: Mapped[int] = mapped_column(ForeignKey("structure.id", ondelete="CASCADE"), nullable=False)
+    # 'stairs' | 'elevator'
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    nodes: Mapped[list["NavNode"]] = relationship(back_populates="shaft")
+
+    __table_args__ = (
+        UniqueConstraint("structure_id", "kind", "name", name="uq_shaft_structure_kind_name"),
     )
 
 
@@ -149,16 +180,23 @@ class NavNode(Base):
     __tablename__ = "nav_node"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    plan_id: Mapped[int] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"), nullable=False)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"), nullable=False, index=True)
     x: Mapped[float] = mapped_column(Float, nullable=False)
     y: Mapped[float] = mapped_column(Float, nullable=False)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Тип точки: room | stairs | elevator | exit | corridor | door
     node_type: Mapped[str] = mapped_column(String(50), nullable=False, default="room")
-    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
-    lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # REAL (float4), как в боевой БД (db/legacy/alter_v8_node_gps.sql): ~0.4 м точности достаточно
+    lat: Mapped[float | None] = mapped_column(REAL, nullable=True)
+    lon: Mapped[float | None] = mapped_column(REAL, nullable=True)
+
+    # Шахта, к которой принадлежит узел stairs/elevator (NULL — старая связь по имени)
+    shaft_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shaft.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     plan: Mapped["Plan"] = relationship(back_populates="nav_nodes")
+    shaft: Mapped["Shaft | None"] = relationship(back_populates="nodes")
     edges_from: Mapped[list["NavEdge"]] = relationship(
         back_populates="from_node",
         foreign_keys="NavEdge.from_node_id",
@@ -181,7 +219,7 @@ class NavEdge(Base):
         ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False
     )
     to_node_id: Mapped[int] = mapped_column(
-        ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("nav_node.id", ondelete="CASCADE"), nullable=False, index=True
     )
     # Физическое расстояние в метрах (вычисляется из координат при сохранении, можно переопределить)
     distance: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -208,8 +246,7 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     avoid_stairs: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     # Grants access to /admin/*. Never settable from a client-facing endpoint
-    # (register/update-profile) — only via direct DB access. See ensure_schema()
-    # in app/main.py for the migration that adds this column to existing DBs.
+    # (register/update-profile) — only via direct DB access.
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -1,0 +1,418 @@
+{
+ "name": "shaft_elevator_nine_floors_one_step",
+ "exports": [
+  {
+   "version": "synthetic",
+   "structure_id": 1,
+   "structure_name": "Корпус 1",
+   "building_name": "Здание 1",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 10,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 10,
+      "floor_id": 10,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 11,
+     "name": "2 этаж",
+     "sort_order": 2,
+     "plan": {
+      "id": 11,
+      "floor_id": 11,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 12,
+     "name": "3 этаж",
+     "sort_order": 3,
+     "plan": {
+      "id": 12,
+      "floor_id": 12,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 13,
+     "name": "4 этаж",
+     "sort_order": 4,
+     "plan": {
+      "id": 13,
+      "floor_id": 13,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 14,
+     "name": "5 этаж",
+     "sort_order": 5,
+     "plan": {
+      "id": 14,
+      "floor_id": 14,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 15,
+     "name": "6 этаж",
+     "sort_order": 6,
+     "plan": {
+      "id": 15,
+      "floor_id": 15,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 16,
+     "name": "7 этаж",
+     "sort_order": 7,
+     "plan": {
+      "id": 16,
+      "floor_id": 16,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 17,
+     "name": "8 этаж",
+     "sort_order": 8,
+     "plan": {
+      "id": 17,
+      "floor_id": 17,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 18,
+     "name": "9 этаж",
+     "sort_order": 9,
+     "plan": {
+      "id": 18,
+      "floor_id": 18,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 1,
+     "plan_id": 10,
+     "x": 0.0,
+     "y": 0.0,
+     "name": "Старт",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 2,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 3,
+     "plan_id": 18,
+     "x": 100.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 4,
+     "plan_id": 18,
+     "x": 200.0,
+     "y": 0.0,
+     "name": "Цель",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 100,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 101,
+     "plan_id": 11,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 102,
+     "plan_id": 12,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 103,
+     "plan_id": 13,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 104,
+     "plan_id": 14,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 105,
+     "plan_id": 15,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 106,
+     "plan_id": 16,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 107,
+     "plan_id": 17,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    },
+    {
+     "id": 108,
+     "plan_id": 18,
+     "x": 100.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null,
+     "shaft_id": 1
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 100001,
+     "from_node_id": 1,
+     "to_node_id": 2,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100002,
+     "from_node_id": 3,
+     "to_node_id": 4,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100003,
+     "from_node_id": 100,
+     "to_node_id": 2,
+     "distance": 5.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100004,
+     "from_node_id": 108,
+     "to_node_id": 3,
+     "distance": 5.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 101,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "Старт",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      1
+     ]
+    },
+    {
+     "id": 102,
+     "plan_id": 18,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "Цель",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      4
+     ]
+    }
+   ]
+  }
+ ],
+ "query": {
+  "from": {
+   "kind": "object",
+   "id": 101
+  },
+  "to": {
+   "kind": "object",
+   "id": 102
+  }
+ },
+ "avoid_stairs": false,
+ "expected_route": {
+  "total_distance": 150.0,
+  "steps": [
+   {
+    "step": 1,
+    "direction": "turn_right",
+    "instruction": "Выйдите из Старт",
+    "plan_id": 10,
+    "node_id": 1,
+    "distance_m": 10.0
+   },
+   {
+    "step": 2,
+    "direction": "turn_right",
+    "instruction": "Поверните направо и следуйте по коридору ~5м",
+    "plan_id": 10,
+    "node_id": 2,
+    "distance_m": 5.0
+   },
+   {
+    "step": 3,
+    "direction": "elevator_up",
+    "instruction": "Поднимитесь на лифте на 9 этаж",
+    "plan_id": 10,
+    "node_id": 100,
+    "distance_m": 120.0
+   },
+   {
+    "step": 4,
+    "direction": "turn_right",
+    "instruction": "Выйдите из лифта",
+    "plan_id": 18,
+    "node_id": 108,
+    "distance_m": 5.0
+   },
+   {
+    "step": 5,
+    "direction": "turn_right",
+    "instruction": "Поверните направо и следуйте по коридору ~10м",
+    "plan_id": 18,
+    "node_id": 3,
+    "distance_m": 10.0
+   },
+   {
+    "step": 6,
+    "direction": "destination",
+    "instruction": "Войдите в Цель",
+    "plan_id": 18,
+    "node_id": 4,
+    "distance_m": 0.0
+   }
+  ],
+  "segment_plan_ids": [
+   10,
+   18
+  ]
+ }
+}

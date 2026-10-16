@@ -133,6 +133,8 @@ class OfflineFloorOut(BaseModel):
     id: int
     name: str
     sort_order: int
+    # Числовой уровень этажа (Floor.level); None — клиент берёт номер из имени
+    level: Optional[float] = None
     plan: Optional[OfflinePlanOut] = None
 
 
@@ -145,6 +147,8 @@ class OfflineNavNodeOut(BaseModel):
     node_type: str
     lat: Optional[float] = None
     lon: Optional[float] = None
+    # Шахта (stairs/elevator); None — связь по имени. Старые клиенты поле игнорируют.
+    shaft_id: Optional[int] = None
 
 
 class OfflineNavEdgeOut(BaseModel):

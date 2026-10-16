@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_db
-from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, Plan, Structure
+from app.models import Building, Floor, NavEdge, NavNode, Object, ObjectEntryNode, Plan, Shaft, Structure
 from app.schemas.graph import (
     CrossFloorEdgeIn,
     CrossFloorEdgeOut,
@@ -29,6 +29,7 @@ from app.schemas.graph import (
     PlanGraphOut,
     PlanSummary,
 )
+from app.services import routing
 from app.services.minio_service import effective_photo_url
 from app.services.structure_revision import bump_for_nodes, bump_for_plan
 
@@ -77,7 +78,8 @@ def _build_graph_out(plan: Plan, db: Session) -> PlanGraphOut:
         editor_settings=plan.editor_settings,
         image_url=effective_photo_url(plan.photo_url, plan.minio_object_key),
         nav_nodes=[
-            NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type, lat=n.lat, lon=n.lon)
+            NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type, lat=n.lat, lon=n.lon,
+                       shaft_id=n.shaft_id)
             for n in nodes
         ],
         nav_edges=[
@@ -142,13 +144,14 @@ def _node_info(node: NavNode, db: Session) -> CrossFloorNodeInfo:
 
 
 def _virtual_cross_floor_edges(db: Session) -> list[CrossFloorEdgeOut]:
-    """Compute virtual cross-floor connections implied by name-matching (legacy routing)."""
-    STAIRS_ELEVATOR = {"stairs", "elevator"}
-    INTER_FLOOR_COST = 15.0
+    """
+    Virtual cross-floor connections the router creates: stairs/elevator via the routing module's
+    own grouping and cost (shaft, falling back to name), passages by (name, building).
+    """
     PASSAGE_COST = 5.0
 
     rows = (
-        db.query(NavNode, Floor.id, Floor.name, Structure.name, Building.name)
+        db.query(NavNode, Floor.id, Floor.name, Floor.sort_order, Floor.level, Structure.name, Building.name)
         .join(Plan, NavNode.plan_id == Plan.id)
         .join(Floor, Plan.floor_id == Floor.id)
         .join(Structure, Floor.structure_id == Structure.id)
@@ -158,27 +161,34 @@ def _virtual_cross_floor_edges(db: Session) -> list[CrossFloorEdgeOut]:
     )
 
     node_infos: dict[int, CrossFloorNodeInfo] = {}
-    inter_floor: dict[tuple, list[int]] = defaultdict(list)
+    router_nodes: dict[int, routing._Node] = {}
     passages: dict[tuple, list[int]] = defaultdict(list)
 
-    for nav_node, floor_id, floor_name, structure_name, building_name in rows:
+    for nav_node, floor_id, floor_name, sort_order, level, structure_name, building_name in rows:
         node_infos[nav_node.id] = CrossFloorNodeInfo(
             node_id=nav_node.id, node_name=nav_node.name, node_type=nav_node.node_type,
             plan_id=nav_node.plan_id, floor_id=floor_id, floor_name=floor_name,
             x=nav_node.x, y=nav_node.y,
         )
-        if nav_node.node_type in STAIRS_ELEVATOR and nav_node.name:
-            inter_floor[(nav_node.name, nav_node.node_type, structure_name)].append(nav_node.id)
-        elif nav_node.node_type == "passage" and nav_node.name:
+        router_nodes[nav_node.id] = routing._Node(
+            id=nav_node.id, plan_id=nav_node.plan_id, floor_id=floor_id, x=nav_node.x, y=nav_node.y,
+            name=nav_node.name, node_type=nav_node.node_type, floor_name=floor_name,
+            floor_sort_order=sort_order, structure_name=structure_name, building_name=building_name,
+            shaft_id=nav_node.shaft_id, floor_level=level,
+        )
+        if nav_node.node_type == "passage" and nav_node.name:
             passages[(nav_node.name, building_name)].append(nav_node.id)
 
     result: list[CrossFloorEdgeOut] = []
     seen: set[tuple[int, int]] = set()
     virtual_id = -1
 
-    for group, cost in [
-        *[(g, INTER_FLOOR_COST) for g in inter_floor.values()],
-        *[(g, PASSAGE_COST)     for g in passages.values()],
+    def cost_of(a: int, b: int, is_passage: bool) -> float:
+        return PASSAGE_COST if is_passage else routing.inter_floor_cost(router_nodes[a], router_nodes[b])
+
+    for group, is_passage in [
+        *[(g, False) for g in routing.vertical_groups(router_nodes)],
+        *[(g, True) for g in passages.values()],
     ]:
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
@@ -190,7 +200,7 @@ def _virtual_cross_floor_edges(db: Session) -> list[CrossFloorEdgeOut]:
                     continue
                 seen.add(pair)
                 result.append(CrossFloorEdgeOut(
-                    id=virtual_id, cost=cost,
+                    id=virtual_id, cost=cost_of(a, b, is_passage),
                     from_node=node_infos[a], to_node=node_infos[b],
                     is_virtual=True,
                 ))
@@ -288,7 +298,7 @@ def list_plans_with_transitions(db: Session = Depends(get_db)):
             floor_id=floor.id,
             floor_name=floor.name,
             transition_nodes=[
-                NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type)
+                NavNodeOut(id=n.id, x=n.x, y=n.y, name=n.name, node_type=n.node_type, shaft_id=n.shaft_id)
                 for n in plan_nodes
             ],
         ))
@@ -319,6 +329,24 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
     if payload.editor_settings is not None:
         plan.editor_settings = payload.editor_settings
 
+    # 1b. Validate shaft references before touching the graph: same structure, kind == node_type
+    structure_id = db.query(Floor.structure_id).filter(Floor.id == plan.floor_id).scalar()
+    shaft_ids = {n.shaft_id for n in payload.nav_nodes if n.shaft_id is not None}
+    shafts = {sh.id: sh for sh in db.query(Shaft).filter(Shaft.id.in_(shaft_ids)).all()} if shaft_ids else {}
+    for node_in in payload.nav_nodes:
+        if node_in.shaft_id is None:
+            continue
+        shaft = shafts.get(node_in.shaft_id)
+        if shaft is None:
+            raise HTTPException(status_code=422, detail=f"Shaft {node_in.shaft_id} not found")
+        if shaft.structure_id != structure_id:
+            raise HTTPException(status_code=422, detail=f"Shaft {shaft.id} belongs to another structure")
+        if shaft.kind != node_in.node_type:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Shaft {shaft.id} is {shaft.kind!r}, node {node_in.client_id!r} is {node_in.node_type!r}",
+            )
+
     # 2. Full replace of nav graph: delete existing nodes (edges cascade-delete).
     # Cross-plan edges die with them, which also changes the OTHER end's export.
     own_node_ids = [r[0] for r in db.query(NavNode.id).filter(NavNode.plan_id == plan_id).all()]
@@ -342,6 +370,7 @@ def save_plan_graph(plan_id: int, payload: PlanGraphIn, db: Session = Depends(ge
             node_type=node_in.node_type,
             lat=node_in.lat,
             lon=node_in.lon,
+            shaft_id=node_in.shaft_id,
         )
         db.add(node)
         db.flush()

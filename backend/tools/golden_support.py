@@ -44,6 +44,7 @@ def build(exports: list[dict]):
                 floor_name=fl["name"], floor_sort_order=fl["sort_order"],
                 structure_name=ex["structure_name"], building_name=ex["building_name"],
                 plan_resolution=plan.get("resolution"), lat=n["lat"], lon=n["lon"],
+                shaft_id=n.get("shaft_id"), floor_level=fl.get("level"),
             ))
         for e in ex["nav_edges"]:
             if e["id"] in seen_edges:

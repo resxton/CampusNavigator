@@ -6,6 +6,7 @@ from .models import (  # noqa: F401
     Plan,
     ObjectType,
     Object,
+    Shaft,
     NavNode,
     NavEdge,
     ObjectEntryNode,

@@ -243,6 +243,7 @@ def list_floors(structure_id: int, db: Session = Depends(get_db)):
                 structure_id=f.structure_id,
                 name=f.name,
                 sort_order=f.sort_order,
+                level=f.level,
                 plan_id=plan.id if plan else None,
                 plan_photo_url=effective_photo_url(plan.photo_url, plan.minio_object_key)
                 if plan
@@ -258,6 +259,7 @@ def create_floor(payload: FloorCreate, db: Session = Depends(get_db)):
         structure_id=payload.structure_id,
         name=payload.name,
         sort_order=payload.sort_order,
+        level=payload.level,
     )
     db.add(floor)
     try:
@@ -277,6 +279,7 @@ def create_floor(payload: FloorCreate, db: Session = Depends(get_db)):
         structure_id=floor.structure_id,
         name=floor.name,
         sort_order=floor.sort_order,
+        level=floor.level,
         plan_id=plan.id,
         plan_photo_url=effective_photo_url(plan.photo_url, plan.minio_object_key),
     )
@@ -287,11 +290,14 @@ def update_floor(floor_id: int, payload: FloorUpdate, db: Session = Depends(get_
     floor = db.query(Floor).filter(Floor.id == floor_id).one_or_none()
     if not floor:
         raise HTTPException(status_code=404, detail="Floor not found")
-    name = payload.name.strip()
-    floor.name = name
     plan = db.query(Plan).filter(Plan.floor_id == floor_id).one_or_none()
-    if plan:
-        plan.title = name
+    if payload.name is not None:
+        name = payload.name.strip()
+        floor.name = name
+        if plan:
+            plan.title = name
+    if "level" in payload.model_fields_set:
+        floor.level = payload.level
     bump_structure_revision(db, floor.structure_id)
     try:
         db.commit()
@@ -305,6 +311,7 @@ def update_floor(floor_id: int, payload: FloorUpdate, db: Session = Depends(get_
         structure_id=floor.structure_id,
         name=floor.name,
         sort_order=floor.sort_order,
+        level=floor.level,
         plan_id=plan.id if plan else None,
         plan_photo_url=effective_photo_url(plan.photo_url, plan.minio_object_key) if plan else None,
     )

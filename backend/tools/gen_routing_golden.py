@@ -8,10 +8,13 @@ run by pytest (tests/test_routing_corpus.py) and by iOS XCTest (GoldenCorpusTest
 any drift between the Python and Swift routers shows up as a failing case.
 
 Usage (from backend/):
-    python -m tools.gen_routing_golden [--ios-dir PATH]
+    python -m tools.gen_routing_golden [--mirror-ios | --ios-dir PATH]
 
---ios-dir defaults to NavigatorPrototypeTests/Fixtures/golden in the sibling iOS project if
-that project exists; the corpus is mirrored there (stale case files are removed).
+By default the corpus is written ONLY to tests/golden/cases. The iOS mirror is opt-in:
+--mirror-ios copies it to NavigatorPrototypeTests/Fixtures/golden in the sibling iOS project
+(or --ios-dir PATH to any directory); stale case files there are removed. Do not mirror cases
+the Swift router cannot pass yet (the shaft_* / random_shaft_* cases need the Swift port of
+shaft grouping and Floor.level).
 """
 import argparse
 import json
@@ -34,18 +37,23 @@ DEFAULT_IOS_DIR = (BACKEND.parent.parent / "NavigatorPrototype" / "NavigatorProt
 class Structure:
     """Tiny builder for an offline-export dict. Plan id = plan_base + floor index."""
 
-    def __init__(self, sid: int, name: str, building: str, floors: int = 1, plan_base: int = None):
+    def __init__(self, sid: int, name: str, building: str, floors: int = 1, plan_base: int = None,
+                 floor_names: list[str] = None, levels: list = None):
         self.sid, self.name, self.building = sid, name, building
         self.plan_base = plan_base if plan_base is not None else sid * 10
-        self.floor_names = [f"{i + 1} этаж" for i in range(floors)]
+        self.floor_names = floor_names or [f"{i + 1} этаж" for i in range(floors)]
+        # Floor.level per floor index (None entries: level not set); omitted from export if absent
+        self.levels = levels
         self.nodes: list[dict] = []
         self.edges: list[dict] = []
         self.objects: list[dict] = []
         self._node_pos: dict[int, tuple[float, float]] = {}
 
-    def node(self, nid, floor, x, y, ntype="corridor", name=None, lat=None, lon=None):
+    def node(self, nid, floor, x, y, ntype="corridor", name=None, lat=None, lon=None, shaft=None):
         self.nodes.append(dict(id=nid, plan_id=self.plan_base + floor, x=float(x), y=float(y),
                                name=name, node_type=ntype, lat=lat, lon=lon))
+        if shaft is not None:
+            self.nodes[-1]["shaft_id"] = shaft
         self._node_pos[nid] = (float(x), float(y))
 
     def edge(self, a, b, distance=None, weight=1.0):
@@ -68,6 +76,8 @@ class Structure:
             floors.append(dict(id=pid, name=fname, sort_order=i + 1, plan=dict(
                 id=pid, floor_id=pid, photo_url=None, real_width=100.0, real_height=100.0,
                 resolution=10.0, image_pixel_width=1000.0, image_pixel_height=1000.0)))
+            if self.levels is not None and self.levels[i] is not None:
+                floors[-1]["level"] = self.levels[i]
         return dict(version="synthetic", structure_id=self.sid, structure_name=self.name,
                     building_name=self.building, campus_name="Тест", floors=floors,
                     nav_nodes=self.nodes, nav_edges=self.edges, objects=self.objects)
@@ -233,9 +243,15 @@ def build_hand_cases():
     case("avoid_stairs_unreachable_still_error", [u], ref("object", 101), ref("object", 102), True)
 
 
-def random_world(seed: int):
-    """Random multi-structure world on an integer lattice (small ints => many equal costs)."""
+def random_world(seed: int, use_shafts: bool = False):
+    """Random multi-structure world on an integer lattice (small ints => many equal costs).
+
+    use_shafts: vertical links get a shaft id, DIFFERENT names per floor, and Floor.level values
+    (sometimes fractional / negative). The base stream of `rng` is untouched, so use_shafts=False
+    reproduces the original corpus exactly."""
     rng = random.Random(seed)
+    srng = random.Random(seed + 777)
+    next_shaft = [0]
     nid = [0]
 
     def new_id():
@@ -249,6 +265,12 @@ def random_world(seed: int):
     for si, (sname, bname) in enumerate(layout, start=1):
         floors = rng.choice([1, 2, 3])
         s = Structure(si, sname, bname, floors, plan_base=si * 10)
+        if use_shafts:
+            lv, cur = [], srng.choice([-1.0, 1.0])
+            for _ in range(floors):
+                lv.append(cur)
+                cur += srng.choice([1.0, 1.0, 0.5, 2.0])
+            s.levels = lv
         by_floor = []
         for f in range(floors):
             ids = []
@@ -271,9 +293,13 @@ def random_world(seed: int):
         # vertical links: same name+type on several floors of this structure
         for name, ntype in zip(shared_names, ["stairs", "elevator"]):
             if floors > 1 and rng.random() < 0.8:
+                next_shaft[0] += 1
                 for f in range(floors):
                     i = new_id()
-                    s.node(i, f, 450 + 10 * f, 50, ntype, name)
+                    if use_shafts:
+                        s.node(i, f, 450 + 10 * f, 50, ntype, f"{name}-{f}", shaft=next_shaft[0])
+                    else:
+                        s.node(i, f, 450 + 10 * f, 50, ntype, name)
                     s.edge(i, rng.choice(by_floor[f]), rng.randint(1, 3))
                     by_floor[f].append(i)
         # passage + exit on floor 0
@@ -301,9 +327,9 @@ def random_world(seed: int):
     return structures
 
 
-def build_random_cases(count=60):
+def build_random_cases(count=60, use_shafts=False, prefix="random"):
     for seed in range(count):
-        structures = random_world(1000 + seed)
+        structures = random_world(1000 + seed, use_shafts=use_shafts)
         rng = random.Random(5000 + seed)
         # Sometimes drop a structure: partial downloads.
         chosen = structures if rng.random() < 0.8 else rng.sample(structures, 2)
@@ -315,8 +341,84 @@ def build_random_cases(count=60):
         to = rng.choice(objs)
         frm_ref = ref("object", frm["id"]) if rng.random() < 0.7 else ref("node", rng.choice(nodes))
         to_ref = ref("object", to["id"]) if rng.random() < 0.7 else ref("node", rng.choice(nodes))
-        CASES.append(dict(name=f"random_{seed:03d}", exports=[s.export() for s in chosen],
+        CASES.append(dict(name=f"{prefix}_{seed:03d}", exports=[s.export() for s in chosen],
                           query={"from": frm_ref, "to": to_ref}, avoid_stairs=rng.random() < 0.4))
+
+
+def _vertical_structure(kind, floors, names=None, levels=None, shafts=True, stops=None, floor_names=None):
+    """
+    One vertical link (`kind`: stairs|elevator) over `floors` floors, one node per stop floor,
+    each connected to a hall corridor node. Floor 0 also has the start room, the last stop
+    floor the target room. names: per-floor node names (default: all "Л1"/"С1"); shafts: give
+    the nodes shaft_id=1; stops: floor indexes that have a node (default all).
+    """
+    stops = list(range(floors)) if stops is None else stops
+    s = Structure(1, "Корпус 1", "Здание 1", floors, floor_names=floor_names, levels=levels)
+    ntype = kind
+    default = "Л1" if kind == "elevator" else "С1"
+    first, last = stops[0], stops[-1]
+    s.node(1, first, 0, 0, "room", "Старт")
+    s.node(2, first, 100, 0)
+    s.edge(1, 2)
+    s.node(3, last, 100, 0)
+    s.node(4, last, 200, 0, "room", "Цель")
+    s.edge(3, 4)
+    for f in stops:
+        nid = 100 + f
+        s.node(nid, f, 100, 50, ntype, (names[f] if names else default), shaft=1 if shafts else None)
+        if f == first:
+            s.edge(nid, 2, 5)
+        elif f == last:
+            s.edge(nid, 3, 5)
+    s.obj(101, first, "Старт", [1])
+    s.obj(102, last, "Цель", [4])
+    return s
+
+
+def build_shaft_cases():
+    """Cases for shaft-based vertical links and Floor.level (Python-only until the Swift port)."""
+    # 9-floor lift, a node on every floor: 1→9 stays ONE step ("Поднимитесь на лифте на 9 этаж").
+    nine = _vertical_structure("elevator", 9)
+    case("shaft_elevator_nine_floors_one_step", [nine], ref("object", 101), ref("object", 102))
+    nine_noshaft = _vertical_structure("elevator", 9, shafts=False)
+    case("shaft_fallback_name_nine_floors", [nine_noshaft], ref("object", 101), ref("object", 102))
+    # Lift that skips floor 3 (nodes on 0,1,3,4): 2→4 in floor numbers is a 2-floor hop.
+    skip = _vertical_structure("elevator", 5, stops=[0, 1, 3, 4])
+    case("shaft_elevator_skips_floor", [skip], ref("object", 101), ref("object", 102))
+    # Stairs with DIFFERENT names on each floor, tied by one shaft: connected; without it: no route.
+    names = ["Лест-А", "Лест-Б", "Лест-В"]
+    case("shaft_stairs_different_names", [_vertical_structure("stairs", 3, names=names)],
+         ref("object", 101), ref("object", 102))
+    case("shaft_different_names_without_shaft_unreachable",
+         [_vertical_structure("stairs", 3, names=names, shafts=False)], ref("object", 101), ref("object", 102))
+    # Mezzanine: level 2.1 sits between floors 2 and 3; its name carries no parsable level.
+    mezz = _vertical_structure("elevator", 4, floor_names=["1 этаж", "2 этаж", "Антресоль", "3 этаж"],
+                               levels=[1, 2, 2.1, 3])
+    case("shaft_mezzanine_between_2_and_3", [mezz], ref("object", 101), ref("object", 102))
+    mezz_up = _vertical_structure("elevator", 3, floor_names=["2 этаж", "2.1 этаж", "3 этаж"],
+                                  levels=[2, 2.1, 3])
+    mezz_up.obj(103, 1, "Антресоль-зал", [100 + 1])
+    case("shaft_mezzanine_numeric_name_goes_up", [mezz_up], ref("object", 101), ref("object", 103))
+    # Basement: levels -1 and 1 are two floors apart (the name regexp would see 1 and 1).
+    base = _vertical_structure("elevator", 2, floor_names=["-1 этаж", "1 этаж"], levels=[-1, 1])
+    case("shaft_basement_level_cost", [base], ref("object", 101), ref("object", 102))
+    # Half-filled levels: one floor lacks Floor.level, both fall back to the number in the name.
+    half = _vertical_structure("elevator", 3, levels=[1, None, 3])
+    case("shaft_partial_levels_fall_back_to_names", [half], ref("object", 101), ref("object", 102))
+    # avoid_stairs: a stairs shaft and an elevator shaft side by side.
+    both = _vertical_structure("stairs", 2, names=["Лест-А", "Лест-Б"])
+    both.node(200, 0, 100, 80, "elevator", "Лифт-Х", shaft=2)
+    both.node(201, 1, 100, 80, "elevator", "Лифт-Ю", shaft=2)
+    both.edge(200, 2, 40)
+    both.edge(201, 3, 40)
+    case("shaft_avoid_stairs_uses_elevator_shaft", [both], ref("object", 101), ref("object", 102), True)
+    case("shaft_prefers_stairs_when_allowed", [both], ref("object", 101), ref("object", 102), False)
+    only = _vertical_structure("stairs", 2, names=["Лест-А", "Лест-Б"])
+    case("shaft_avoid_stairs_only_stairs", [only], ref("object", 101), ref("object", 102), True)
+    # A shafted node and a shaft-less node with the same name are NOT linked.
+    mix = _vertical_structure("stairs", 2)
+    mix.nodes[-1].pop("shaft_id")  # last node (floor 1 stairs) loses its shaft
+    case("shaft_mixed_shaft_and_nameless_not_linked", [mix], ref("object", 101), ref("object", 102))
 
 
 def _half_away_tenth(x: float) -> float:
@@ -375,12 +477,18 @@ def build_rounding_cases():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ios-dir", type=Path, default=DEFAULT_IOS_DIR if DEFAULT_IOS_DIR.parent.exists() else None)
+    ap.add_argument("--ios-dir", type=Path, default=None, help="also write the corpus to this directory")
+    ap.add_argument("--mirror-ios", action="store_true",
+                    help=f"also mirror the corpus to {DEFAULT_IOS_DIR} (off by default)")
     args = ap.parse_args()
+    if args.mirror_ios and args.ios_dir is None:
+        args.ios_dir = DEFAULT_IOS_DIR
 
     build_hand_cases()
     build_random_cases()
     build_rounding_cases()
+    build_shaft_cases()
+    build_random_cases(30, use_shafts=True, prefix="random_shaft")
     names = [c["name"] for c in CASES]
     assert len(names) == len(set(names)), "duplicate case names"
 

@@ -22,6 +22,8 @@ class NavNodeIn(BaseModel):
     node_type: str = "room"  # room | stairs | elevator | exit | corridor
     lat: Optional[float] = None
     lon: Optional[float] = None
+    # Шахта для stairs/elevator (необязательно; та же структура и kind == node_type)
+    shaft_id: Optional[int] = None
 
 
 class NavEdgeIn(BaseModel):
@@ -83,6 +85,7 @@ class NavNodeOut(BaseModel):
     node_type: str
     lat: Optional[float] = None
     lon: Optional[float] = None
+    shaft_id: Optional[int] = None
 
 
 class NavEdgeOut(BaseModel):

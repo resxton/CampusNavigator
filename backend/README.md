@@ -47,6 +47,16 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+Тесты с маркером `pg` (`tests/test_pg_integration.py`: миграции, шахты на данных бэкапа, эквивалентность маршрутов до/после, админ-API) идут только на **одноразовом** PostgreSQL и пропускаются, если его нет. Живую БД не трогаем:
+
+```bash
+docker run -d --name vkrb-shafts-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16
+VKRB_TEST_BACKUP=~/backups/vkrb/<дамп>.sql.gz pytest tests/test_pg_integration.py -s
+docker rm -f vkrb-shafts-test-pg
+```
+
+Корпус общих golden-кейсов пересобирается `python -m tools.gen_routing_golden`; зеркалирование в iOS-проект выключено по умолчанию (`--mirror-ios` включает). Кейсы `shaft_*` и `random_shaft_*` Swift-роутер пока не проходит.
+
 ## Структура
 
 ```text
@@ -100,7 +110,7 @@ main.py              — точка входа (app = FastAPI(...))
 
 1. Загружается весь граф (`_load_graph`) — один SELECT всех `nav_node` и `nav_edge`.
 2. Добавляются виртуальные рёбра:
-   - **Inter-floor** (lift, stairs) — узлы с одинаковым `name` на разных этажах одной структуры, стоимость 15м.
+   - **Inter-floor** (lift, stairs) — узлы одной **шахты** (`nav_node.shaft_id`) на разных этажах, все пары этажей напрямую (не цепочкой — подсказка «Поднимитесь на лифте на 9 этаж» остаётся одним шагом); стоимость 15 м × max(1, |Δуровня|). Узлы без шахты связываются по-старому: одинаковые `name` + тип + название структуры. См. «Шахты и уровни этажей».
    - **Cross-structure** (passage) — переходы между корпусами на одном этаже, стоимость 5м.
    - **Cross-building outdoor** — exit-узлы с GPS-координатами разных корпусов; стоимость = Haversine.
 3. Если `avoid_stairs=True` — стоимость рёбер, касающихся `stairs`-узлов, увеличивается на 100 000.
@@ -111,7 +121,37 @@ main.py              — точка входа (app = FastAPI(...))
 ## База данных
 
 - Схема описана в `app/models/models.py` (ER-диаграммы в репозитории нет).
-- Alembic нет. Новые таблицы создаются при старте через `Base.metadata.create_all`; новые колонки в существующих таблицах — идемпотентными `ALTER TABLE ... IF NOT EXISTS` в `ensure_schema()` (`app/main.py`) и ручными скриптами `db/alter_v*.sql`. Миграция v9 (`structure.content_revision`) выполняется автоматически при старте; вручную — `db/alter_v9_structure_revision.sql` (идемпотентна).
+- Схема управляется **Alembic** (`alembic.ini`, `alembic/`, ревизии в `alembic/versions/`). `Base.metadata.create_all` и ручные `ALTER` больше не используются; старые `db/alter_v*.sql` перенесены в `db/legacy/` (исторические, не применять).
+- При старте приложения (`lifespan` в `app/main.py`) вызывается `app.db.migrate.run_migrations()`: ждёт БД (30 × 2 с) и приводит схему к `head`.
+
+### Миграции (Alembic)
+
+Ревизии: `0001` baseline (схема на момент введения Alembic, включая `user.is_admin` и `structure.content_revision`), `0002` индексы по внешним ключам, `0003` шахты и `floor.level`.
+
+```bash
+cd backend
+export DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/vkrb
+
+alembic upgrade head                              # применить все ревизии (пустая БД -> полная схема)
+alembic current                                   # текущая ревизия
+alembic revision --autogenerate -m "что изменили" # заготовка после правки app/models/models.py
+alembic check                                     # убедиться, что модели и БД совпадают
+alembic downgrade -1                              # откат на одну ревизию
+```
+
+Автогенерацию всегда читаем и правим руками (JSONB, `server_default`, имена ограничений). Данные мигрируем в самой ревизии (см. `0003`), а `structure.content_revision` миграциями **не** меняем — иначе все клиенты сочтут офлайн-пакеты устаревшими.
+
+**Боевая БД, созданная до Alembic.** Если в БД есть таблица `structure`, но нет `alembic_version`, `run_migrations()` сам: (1) идемпотентно доводит схему до baseline (`ADD COLUMN IF NOT EXISTS` для `user.is_admin` и `structure.content_revision` — ровно то, что делал `ensure_schema()`); (2) ставит метку `0001` (`alembic stamp`), не создавая таблиц; (3) делает `upgrade head`. Если не хватает целых таблиц baseline — старт прерывается с понятной ошибкой. Вручную то же самое: `alembic stamp 0001 && alembic upgrade head` (после ручного `ADD COLUMN IF NOT EXISTS`, если колонок нет). Всегда сначала делайте бэкап ([BACKUP.md](BACKUP.md)).
+
+### Шахты и уровни этажей
+
+- `shaft` (`id, structure_id, kind stairs|elevator, name`, уникально по `(structure_id, kind, name)`) — вертикаль между этажами. `nav_node.shaft_id` (nullable, `ON DELETE SET NULL`) относит узел stairs/elevator к шахте; имена узлов на разных этажах могут отличаться.
+- `floor.level` (float, nullable) — числовой уровень для маршрутизации: `-1` подвал, `2.1` антресоль. Если уровень не задан хотя бы у одного из двух этажей, оба берутся из названия (`routing._floor_number`, первое целое число).
+- Стоимость вертикального перехода = 15 × max(1, |Δlevel|); направление (вверх/вниз) — по уровню.
+- Узел без `shaft_id` и узел с `shaft_id` с одним и тем же именем **не** соединяются.
+- Миграция `0003` создаёт шахту на каждую группу `(структура, тип, имя)` существующих узлов (в т. ч. из одного узла) и разбирает `floor.level` из названия этажа.
+- Админ-API: `GET /admin/shafts?structure_id=`, `POST /admin/shafts` (`structure_id, kind, name, node_ids?`), `PATCH /admin/shafts/{id}` (имя), `DELETE /admin/shafts/{id}` (узлы остаются с `shaft_id = NULL`); `PUT /admin/plans/{id}/graph` принимает `nav_nodes[].shaft_id` (шахта той же структуры и того же `kind`, иначе 422); `FloorCreate/FloorUpdate/FloorOut` содержат `level`. Любая правка бампит `content_revision`.
+- Офлайн-экспорт: `nav_nodes[].shaft_id` и `floors[].level` (аддитивно). Swift-порт роутера пока группирует по имени.
 
 ## MinIO
 
