@@ -91,6 +91,7 @@ frontend() {
   [[ -d node_modules ]] || { log "npm ci (один раз)"; npm ci --silent; }
   log "frontend: typecheck"; npm run -s typecheck
   log "frontend: контраст";  npm run -s check:contrast
+  log "frontend: автоимена точек"; npm run -s check:naming
   log "frontend: сборка (во временный каталог, dist не трогаю)"
   TMP_OUT="$(mktemp -d)"
   npx webpack --mode production --output-path "$TMP_OUT" 2>&1 | grep -E "compiled|ERROR|error" || true

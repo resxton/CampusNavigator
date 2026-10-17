@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useDeferredValue, useRef, useState, useEffect, useMemo } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { Point } from '../types';
-import { suggestNodeName } from '../utils';
+import { nameKey, suggestNodeName } from '../utils';
 import { RouteOverlay } from './RoutePreviewPanel';
 import { NavNode } from './NavNode';
 import { Anchored, LabelChip, markerScale, labelScale, textWidth, CHIP_H, CHIP_PAD_X } from './canvasMarkers';
@@ -140,6 +140,11 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
         if (result === null) return;
         name = result;
       }
+      // Одинаковые названия точек одного типа на плане — ошибка (их ловит «Проверка плана»); сначала спрашиваем.
+      // Комнаты и переходы не проверяем: у комнаты несколько входов с одним названием — норма, у перехода имя общее.
+      if (name.trim() && !['room', 'passage'].includes(nodeTypeToCreate)
+          && points.some(p => p.node_type === nodeTypeToCreate && nameKey(p.name) === nameKey(name))
+          && !window.confirm(`Точка «${name.trim()}» уже есть на этом плане. Создать ещё одну с таким же названием?`)) return;
       addPoint({ x, y, name, node_type: nodeTypeToCreate });
       if (name && nodeTypeToCreate === 'passage') {
         finishPolygon([], name);
