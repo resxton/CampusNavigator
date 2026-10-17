@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { memo, useCallback, useDeferredValue, useRef, useState, useEffect, useMemo } from 'react';
 import { useEditorStore } from '../store/editorStore';
 import { Point } from '../types';
 import { suggestNodeName } from '../utils';
@@ -404,9 +404,36 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
   // Зона попадания вершин/изломов (логика hit-test — в мировых координатах)
   const hitWorld = Math.max(CANVAS_VIEW.HIT / zoom, 5);
 
+  // Раскладка подписей — O(n²) по узлам; при перетаскивании считается с низким приоритетом и не задерживает кадры.
+  const layoutPoints = useDeferredValue(points);
+  const layoutPolygons = useDeferredValue(polygons);
   const layout = useMemo(
-    () => computeLabelLayout({ points, polygons, zoom, km, kl, pinR, showNodeLabels: settings.askNames, bounds: { w: svgWidth * zoom, h: svgHeight * zoom } }),
-    [points, polygons, zoom, km, kl, pinR, settings.askNames, svgWidth, svgHeight],
+    () => computeLabelLayout({ points: layoutPoints, polygons: layoutPolygons, zoom, km, kl, pinR, showNodeLabels: settings.askNames, bounds: { w: svgWidth * zoom, h: svgHeight * zoom } }),
+    [layoutPoints, layoutPolygons, zoom, km, kl, pinR, settings.askNames, svgWidth, svgHeight],
+  );
+
+  // Поиск точки по id за O(1) (раньше points.find на каждое ребро и привязку: O(рёбра × узлы) на кадр).
+  const pointById = useMemo(() => new Map(points.map(p => [p.id, p])), [points]);
+  // Коридоры рисуются под типизированными пинами; порядок пересчитывается только при смене points.
+  const sortedPoints = useMemo(
+    () => [...points].sort((a, b) => Number(a.node_type !== 'corridor') - Number(b.node_type !== 'corridor')),
+    [points],
+  );
+
+  // Обработчики узлов стабильны между кадрами (читают актуальные значения через ref) — иначе NavNode не мемоизировать.
+  const pointHandlers = useRef({ click: handlePointClick, down: handlePointMouseDown });
+  pointHandlers.current = { click: handlePointClick, down: handlePointMouseDown };
+  const onPointClick = useCallback((e: React.MouseEvent, p: Point) => pointHandlers.current.click(e, p), []);
+  const onPointMouseDown = useCallback((e: React.MouseEvent, id: string) => pointHandlers.current.down(e, id), []);
+  const onHoverChange = useCallback(
+    (id: string, h: boolean) => setHoverNodeId((cur) => (h ? id : cur === id ? null : cur)),
+    [],
+  );
+  const edgeHandler = useRef(handleConnectionClick);
+  edgeHandler.current = handleConnectionClick;
+  const onEdgeClick = useCallback(
+    (e: React.MouseEvent, fromId: string, toId: string, pts: { x: number; y: number }[]) => edgeHandler.current(e, fromId, toId, pts),
+    [],
   );
 
   const ghostType = nodeTypeToCreate;
@@ -480,38 +507,18 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
 
       {/* Connections */}
       {connections.map((conn) => {
-        const from = points.find(p => p.id === conn.from_id);
-        const to   = points.find(p => p.id === conn.to_id);
+        const from = pointById.get(conn.from_id);
+        const to   = pointById.get(conn.to_id);
         if (!from || !to) return null;
-        const deletable = mode === 'delete';
-        const editable  = mode === 'edit';
-        const wps = conn.waypoints ?? [];
-        const allPts = [{ x: from.x, y: from.y }, ...wps, { x: to.x, y: to.y }];
-        const polyStr = allPts.map(p => `${p.x},${p.y}`).join(' ');
         return (
-          <g key={`conn-${conn.from_id}-${conn.to_id}`}>
-            {/* Wide invisible hit area: catches clicks in delete (remove edge) and edit (add waypoint) */}
-            {(deletable || editable) && (
-              <polyline
-                points={polyStr}
-                fill="none"
-                className={deletable ? 'cv-edge-hit cv-edge-hit--delete' : 'cv-edge-hit'}
-                style={{ stroke: 'transparent' }}
-                strokeWidth={px(Math.max(lineW, CANVAS_VIEW.EDGE_HIT))}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                cursor={deletable ? 'pointer' : 'crosshair'}
-                onClick={(e) => handleConnectionClick(e, conn.from_id, conn.to_id, allPts)}
-              />
-            )}
-            <polyline
-              points={polyStr}
-              className="cv-edge"
-              style={deletable ? { stroke: 'color-mix(in srgb, var(--canvas-delete) 70%, transparent)' } : customLine ? { stroke: customLine } : undefined}
-              strokeWidth={px(lineW)}
-              strokeDasharray={deletable ? `${px(6)} ${px(4)}` : undefined}
-            />
-          </g>
+          <EdgeShape
+            key={`conn-${conn.from_id}-${conn.to_id}`}
+            fromId={conn.from_id} toId={conn.to_id}
+            fx={from.x} fy={from.y} tx={to.x} ty={to.y} waypoints={conn.waypoints}
+            deletable={mode === 'delete'} editable={mode === 'edit'}
+            zoom={zoom} lineW={lineW} customLine={customLine}
+            onEdgeClick={onEdgeClick}
+          />
         );
       })}
 
@@ -525,7 +532,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
         return (
           <g key={`bind-lines-${idx}`} pointerEvents="none">
             {poly.nav_node_client_ids.map(nodeId => {
-              const node = points.find(p => p.id === nodeId);
+              const node = pointById.get(nodeId);
               if (!node) return null;
               return (
                 <line
@@ -621,7 +628,7 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
       )}
 
       {/* Points (nav-nodes): corridors below, typed pins above */}
-      {[...points].sort((a, b) => Number(a.node_type !== 'corridor') - Number(b.node_type !== 'corridor')).map((point) => {
+      {sortedPoints.map((point) => {
         const isSelected     = mode === 'connect' && selectedPoints.includes(point.id);
         const isDraggingThis = draggingId === point.id;
         const bindNotAllowed = mode === 'bind' && (point.node_type === 'corridor' || point.node_type === 'passage');
@@ -646,9 +653,9 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
             bound={isBound}
             bindable={isBindableRoom}
             dimmed={bindNotAllowed}
-            onHover={(h) => setHoverNodeId((cur) => (h ? point.id : cur === point.id ? null : cur))}
-            onClick={(e) => handlePointClick(e, point)}
-            onMouseDown={(e) => handlePointMouseDown(e, point.id)}
+            onHoverChange={onHoverChange}
+            onPointClick={onPointClick}
+            onPointMouseDown={onPointMouseDown}
           />
         );
       })}
@@ -658,17 +665,17 @@ export const SVGCanvas: React.FC<SVGCanvasProps> = ({ routeOverlay, onNodeEdit, 
         const l = layout.nodes.get(point.id);
         if (!l || !point.name || !l.visible || hoverNodeId === point.id) return null;
         return (
-          <Anchored key={`label-${point.id}`} x={point.x} y={point.y} zoom={zoom} screenScale={kl} pointerEvents="none">
-            {l.quiet
-              ? <text className="cv-label-quiet" x={l.cx} y={l.cy} textAnchor="middle" dominantBaseline="central">{point.name}</text>
-              : <LabelChip cx={l.cx} cy={l.cy} text={point.name} textW={l.textW} />}
-          </Anchored>
+          <NodeLabel
+            key={`label-${point.id}`}
+            x={point.x} y={point.y} zoom={zoom} kl={kl}
+            name={point.name} cx={l.cx} cy={l.cy} quiet={l.quiet} textW={l.textW}
+          />
         );
       })}
 
       {/* Hovered node label — always on top, even if hidden by the layout */}
       {hoverNodeId && (() => {
-        const point = points.find(p => p.id === hoverNodeId);
+        const point = pointById.get(hoverNodeId);
         const l = point && layout.nodes.get(hoverNodeId);
         if (!point || !point.name || !l) return null;
         return (
@@ -779,12 +786,65 @@ function MeasureEnd({ x, y, zoom, k }: { x: number; y: number; zoom: number; k: 
   );
 }
 
+const noop = () => undefined;
+
+/** Ребро: перерисовывается только при смене своих координат/режима, а не на каждый кадр перетаскивания другого узла. */
+const EdgeShape = memo(function EdgeShape({
+  fromId, toId, fx, fy, tx, ty, waypoints, deletable, editable, zoom, lineW, customLine, onEdgeClick,
+}: {
+  fromId: string; toId: string; fx: number; fy: number; tx: number; ty: number;
+  waypoints?: { x: number; y: number }[]; deletable: boolean; editable: boolean;
+  zoom: number; lineW: number; customLine?: string;
+  onEdgeClick: (e: React.MouseEvent, fromId: string, toId: string, pts: { x: number; y: number }[]) => void;
+}) {
+  const px = (n: number) => n / zoom;
+  const allPts = [{ x: fx, y: fy }, ...(waypoints ?? []), { x: tx, y: ty }];
+  const polyStr = allPts.map(p => `${p.x},${p.y}`).join(' ');
+  return (
+    <g>
+      {/* Wide invisible hit area: catches clicks in delete (remove edge) and edit (add waypoint) */}
+      {(deletable || editable) && (
+        <polyline
+          points={polyStr}
+          fill="none"
+          className={deletable ? 'cv-edge-hit cv-edge-hit--delete' : 'cv-edge-hit'}
+          style={{ stroke: 'transparent' }}
+          strokeWidth={px(Math.max(lineW, CANVAS_VIEW.EDGE_HIT))}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          cursor={deletable ? 'pointer' : 'crosshair'}
+          onClick={(e) => onEdgeClick(e, fromId, toId, allPts)}
+        />
+      )}
+      <polyline
+        points={polyStr}
+        className="cv-edge"
+        style={deletable ? { stroke: 'color-mix(in srgb, var(--canvas-delete) 70%, transparent)' } : customLine ? { stroke: customLine } : undefined}
+        strokeWidth={px(lineW)}
+        strokeDasharray={deletable ? `${px(6)} ${px(4)}` : undefined}
+      />
+    </g>
+  );
+});
+
+const NodeLabel = memo(function NodeLabel({ x, y, zoom, kl, name, cx, cy, quiet, textW }: {
+  x: number; y: number; zoom: number; kl: number; name: string; cx: number; cy: number; quiet: boolean; textW: number;
+}) {
+  return (
+    <Anchored x={x} y={y} zoom={zoom} screenScale={kl} pointerEvents="none">
+      {quiet
+        ? <text className="cv-label-quiet" x={cx} y={cy} textAnchor="middle" dominantBaseline="central">{name}</text>
+        : <LabelChip cx={cx} cy={cy} text={name} textW={textW} />}
+    </Anchored>
+  );
+});
+
 function GhostPin({ type, r, fallback }: { type: Point['node_type']; r: number; fallback: string }) {
   return (
     <NavNode
       point={{ id: 'ghost', x: 0, y: 0, node_type: type }}
       r={r} zoom={1} markerScale={1} cursor="crosshair" interactive={false} fallbackColor={fallback}
-      onClick={() => undefined} onMouseDown={() => undefined}
+      onPointClick={noop} onPointMouseDown={noop}
     />
   );
 }

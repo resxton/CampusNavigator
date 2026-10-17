@@ -12,9 +12,10 @@ interface NavNodeProps {
   zoom: number;
   markerScale: number;
   cursor: string;
-  onClick: (e: React.MouseEvent) => void;
-  onMouseDown: (e: React.MouseEvent) => void;
-  onHover?: (hovered: boolean) => void;
+  /** Обработчики принимают точку/id, а не замыкают их: тогда они стабильны между кадрами и NavNode можно мемоизировать. */
+  onPointClick: (e: React.MouseEvent, point: Point) => void;
+  onPointMouseDown: (e: React.MouseEvent, id: string) => void;
+  onHoverChange?: (id: string, hovered: boolean) => void;
   /** Hover-гало и зона попадания включены (интерактивные режимы). */
   interactive?: boolean;
   /** Режим удаления: hover-обводка danger. */
@@ -32,8 +33,8 @@ interface NavNodeProps {
 }
 
 // Единый маркер: коридор — тихая точка; остальные типы — круглый пин с глифом из набора иконок типов.
-export function NavNode({
-  point, r, zoom, markerScale, cursor, onClick, onMouseDown, onHover,
+export const NavNode = React.memo(function NavNode({
+  point, r, zoom, markerScale, cursor, onPointClick, onPointMouseDown, onHoverChange,
   interactive = true, danger = false, selected = false, bound = false, bindable = false, dimmed = false, fallbackColor,
 }: NavNodeProps) {
   const type = point.node_type as NodeTypeKey;
@@ -48,8 +49,8 @@ export function NavNode({
     <Anchored
       x={point.x} y={point.y} zoom={zoom} screenScale={markerScale}
       className={cls} style={{ cursor }}
-      onClick={onClick} onMouseDown={onMouseDown}
-      onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}
+      onClick={(e) => onPointClick(e, point)} onMouseDown={(e) => onPointMouseDown(e, point.id)}
+      onMouseEnter={() => onHoverChange?.(point.id, true)} onMouseLeave={() => onHoverChange?.(point.id, false)}
     >
       <circle r={hit} fill="transparent" />
       {interactive && <circle className="cv-node-halo" r={body + 7} style={selected ? { fill: 'var(--color-focus-halo)' } : undefined} />}
@@ -77,6 +78,6 @@ export function NavNode({
       )}
     </Anchored>
   );
-}
+});
 
 const NODE_TYPE_KNOWN = new Set<string>(['room', 'corridor', 'stairs', 'elevator', 'exit', 'toilet', 'passage']);

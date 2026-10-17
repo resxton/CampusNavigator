@@ -162,6 +162,9 @@ function applyAutoShaft(p: Point, shafts: Shaft[] | null) {
   notify(`Точка «${p.name}» привязана к существующей шахте ${KIND_LABEL[shaft.kind]} «${shaft.name}». Отвязать можно в свойствах точки.`, 'info');
 }
 
+/** Сколько шагов отмены хранится (старейшие отбрасываются). */
+const HISTORY_LIMIT = 100;
+
 const withObject = (ids: number[], id: number | undefined): number[] =>
   id == null || ids.includes(id) ? ids : [...ids, id];
 
@@ -532,6 +535,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     };
     const newHistory = state.history.slice(0, state.historyIndex + 1);
     newHistory.push(JSON.stringify(snapshot));
+    // Каждый снимок — полный JSON состояния: без предела память росла бы на длинной сессии правок.
+    if (newHistory.length > HISTORY_LIMIT) newHistory.splice(0, newHistory.length - HISTORY_LIMIT);
     set({ history: newHistory, historyIndex: newHistory.length - 1 });
   },
 
@@ -591,9 +596,17 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         nav_node_client_ids: o.nav_node_ids.map(String),
       }));
 
+    const ui = get();
     set({
       ...initial,
-      floorName:  get().floorName,   // App задаёт его до загрузки графа; сбрасывать нельзя
+      floorName:  ui.floorName,   // App задаёт его до загрузки графа; сбрасывать нельзя
+      // Выбранный инструмент и настройки автосоединения — состояние интерфейса, а не данных плана: после «Сохранить»
+      // редактор не должен переключать инструмент обратно на «Точки».
+      mode: ui.mode,
+      nodeTypeToCreate: ui.nodeTypeToCreate,
+      autoBindOnMatch: ui.autoBindOnMatch,
+      autoConnectCorridor: ui.autoConnectCorridor,
+      autoLinkCorridorToNonCorridor: ui.autoLinkCorridorToNonCorridor,
       points,
       connections,
       polygons,
