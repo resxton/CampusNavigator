@@ -54,6 +54,20 @@ export const IconRoute = make('IconRoute', <>
   <path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5" />
 </>);
 export const IconCheck = make('IconCheck', <path d="M5 12.5l4.5 4.5L19 7" />);
+/** Проверка плана на экране: блокнот с галочкой. */
+export const IconChecklist = make('IconChecklist', <>
+  <path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1z" />
+  <path d="M8 6H6.5A1.5 1.5 0 005 7.5v12A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 6H16" />
+  <path d="M8.5 14l2.5 2.5 4.5-5" />
+</>);
+/** Проверка данных в базе: база данных с галочкой. */
+export const IconDatabaseCheck = make('IconDatabaseCheck', <>
+  <ellipse cx="12" cy="6" rx="7.5" ry="3" />
+  <path d="M4.5 6v12c0 1.66 3.36 3 7.5 3" />
+  <path d="M19.5 6v5" />
+  <path d="M4.5 12c0 1.66 3.36 3 7.5 3" />
+  <path d="M14.5 17.5l2.5 2.5 4.5-5" />
+</>);
 export const IconCheckCircle = make('IconCheckCircle', <>
   <circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" />
 </>);

@@ -35,7 +35,8 @@
 .ed-act { position: relative; flex: none; }
 .ed-act .ui-badge { margin-left: var(--space-1); }
 @media (max-width: 1699px) {
-  .ed-act { padding: 0; width: var(--control-h); gap: 0; }
+  /* .ed-head усиливает селектор: иначе gap из .ui-btn (8px) остаётся между иконкой и пустой подписью и сдвигает иконку влево */
+  .ed-head .ed-act { padding: 0; width: var(--control-h); gap: 0; }
   .ed-act .ed-act__label { display: none; }
   .ed-act .ui-badge { position: absolute; top: -4px; right: -6px; margin: 0; min-height: 18px; padding: 0 5px; box-shadow: 0 0 0 2px var(--color-surface); }
 }

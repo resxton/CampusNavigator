@@ -4,7 +4,7 @@ import { loadPlanGraph, savePlanGraph, getGraphConflict, GraphConflictInfo } fro
 import { GraphConflictDialog } from './GraphConflictDialog';
 import {
   Badge, Button, Dialog, IconBack, IconButton, IconDownload, IconError, IconHelp, IconInfo,
-  IconLayers, IconLink, IconRedo, IconRoute, IconRuler, IconSave, IconTrash, IconUndo, IconCheck,
+  IconLayers, IconLink, IconRedo, IconRoute, IconRuler, IconSave, IconTrash, IconUndo, IconChecklist, IconDatabaseCheck,
   Spinner, Tooltip, cx, useBreakpoint,
 } from '../ui';
 import { PopoverMenu, MenuItem, MenuSeparator } from './PopoverMenu';
@@ -236,7 +236,7 @@ export const Controls: React.FC<ControlsProps> = ({
   );
 
   const validationBtn = action(
-    'Проверка плана', 'Найти ошибки и пропуски на плане', <IconCheck />, onToggleValidation,
+    'Проверка плана', 'Ошибки и пропуски на этом плане — по тому, что сейчас на экране, включая несохранённое', <IconChecklist />, onToggleValidation,
     {
       pressed: showValidation,
       ariaLabel: issuesCount > 0 ? `Проверка плана, проблем: ${issuesCount}` : 'Проверка плана',
@@ -292,7 +292,7 @@ export const Controls: React.FC<ControlsProps> = ({
               </>
             )}
             {bp !== 'desktop' && <MenuItem icon={<IconRuler size={20} />} onSelect={onOpenOutdoor}>Уличные переходы</MenuItem>}
-            <MenuItem icon={<IconCheck size={20} />} onSelect={() => onOpenDataCheck(dirty)}>Проверка данных</MenuItem>
+            <MenuItem icon={<IconDatabaseCheck size={20} />} onSelect={() => onOpenDataCheck(dirty)}>Проверка данных</MenuItem>
             <MenuItem icon={<IconLink size={20} />} onSelect={autoConnectRoomsToCorridor}>Соединить комнаты с коридором</MenuItem>
             <MenuItem icon={<IconInfo size={20} />} onSelect={() => setShowInfo(true)}>Сведения о плане</MenuItem>
             <MenuItem icon={<IconHelp size={20} />} onSelect={onShowHints}>Показать подсказки по управлению</MenuItem>
