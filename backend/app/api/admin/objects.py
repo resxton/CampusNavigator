@@ -3,11 +3,45 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_admin, get_db
-from app.models import Object, ObjectType, Plan
+from app.models import Floor, Object, ObjectType, Plan, Structure
 from app.schemas.admin import ObjectCreate, ObjectOut, ObjectTypeOut, ObjectUpdate
 from app.services.structure_revision import bump_for_plan
 
 router = APIRouter(prefix="/admin", tags=["admin-objects"], dependencies=[Depends(get_current_admin)])
+
+
+def _name_key(name: str) -> str:
+    """Как в «Проверке данных»: без учёта регистра и пробелов по краям."""
+    return (name or "").strip().casefold()
+
+
+def _ensure_name_free(db: Session, plan_id: int, name: str, exclude_id: int | None = None) -> None:
+    """
+    409 object_name_taken, если в СТРУКТУРЕ плана уже есть помещение с таким названием (на любом этаже): поиск по такому
+    названию станет неоднозначным. Клиент может подтвердить дубль (allow_duplicate=true): например, «Туалет-1-м» на
+    разных этажах повторяется намеренно.
+    """
+    key = _name_key(name)
+    if not key:
+        return
+    structure_id = (
+        db.query(Floor.structure_id).join(Plan, Plan.floor_id == Floor.id).filter(Plan.id == plan_id).scalar()
+    )
+    rows = (
+        db.query(Object.id, Object.name, Floor.name, Structure.name)
+        .join(Plan, Plan.id == Object.plan_id)
+        .join(Floor, Floor.id == Plan.floor_id)
+        .join(Structure, Structure.id == Floor.structure_id)
+        .filter(Floor.structure_id == structure_id)
+        .all()
+    )
+    taken = [r for r in rows if r[0] != exclude_id and _name_key(r[1]) == key]
+    if taken:
+        raise HTTPException(status_code=409, detail={
+            "code": "object_name_taken",
+            "message": f"Помещение «{name.strip()}» уже есть в этой структуре",
+            "existing": [{"id": r[0], "floor_name": r[2], "structure_name": r[3]} for r in taken],
+        })
 
 
 @router.get("/floors/{floor_id}/objects", response_model=list[ObjectOut])
@@ -36,6 +70,9 @@ def create_object(payload: ObjectCreate, db: Session = Depends(get_db)):
     object_type = db.query(ObjectType).filter(ObjectType.id == payload.object_type_id).one_or_none()
     if not object_type:
         raise HTTPException(status_code=404, detail="Object type not found")
+
+    if not payload.allow_duplicate:
+        _ensure_name_free(db, payload.plan_id, payload.name)
 
     obj = Object(
         plan_id=payload.plan_id,
@@ -68,6 +105,10 @@ def update_object(object_id: int, payload: ObjectUpdate, db: Session = Depends(g
     object_type = db.query(ObjectType).filter(ObjectType.id == payload.object_type_id).one_or_none()
     if not object_type:
         raise HTTPException(status_code=404, detail="Object type not found")
+
+    # Проверяем только смену названия: правка описания у уже продублированного помещения не должна упираться в 409
+    if not payload.allow_duplicate and _name_key(payload.name) != _name_key(obj.name):
+        _ensure_name_free(db, obj.plan_id, payload.name, exclude_id=obj.id)
 
     obj.object_type_id = payload.object_type_id
     obj.name = payload.name

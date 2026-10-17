@@ -293,11 +293,26 @@ export async function createObjectType(data: { name: string }): Promise<ObjectTy
   });
 }
 
+/** Тело 409, если помещение с таким названием уже есть в структуре (на любом этаже). */
+export interface ObjectNameTakenInfo {
+  code: 'object_name_taken';
+  message: string;
+  existing: { id: number; floor_name: string; structure_name: string }[];
+}
+
+export function getObjectNameTaken(err: unknown): ObjectNameTakenInfo | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const d = err.detail as Partial<ObjectNameTakenInfo> | undefined;
+  return d && typeof d === 'object' && d.code === 'object_name_taken' ? (d as ObjectNameTakenInfo) : null;
+}
+
 export async function createObject(data: {
   plan_id: number;
   object_type_id: number;
   name: string;
   description?: string | null;
+  /** true — создать, даже если название уже занято в структуре (после подтверждения пользователем). */
+  allow_duplicate?: boolean;
 }): Promise<ObjectOut> {
   return request<ObjectOut>('/admin/objects', {
     method: 'POST',

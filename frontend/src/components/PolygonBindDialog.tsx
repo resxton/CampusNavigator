@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { getObjectTypes, createObjectType, createObject } from '../api';
+import { getObjectTypes, createObjectType, createObject, getObjectNameTaken } from '../api';
+import { createGuarded } from './objectNameGuard';
+
+/** Создание помещения с подтверждением, если такое название уже есть в структуре (на любом этаже). */
+const createObjectGuarded = (data: Parameters<typeof createObject>[0]) =>
+  createGuarded(data, { create: createObject, taken: getObjectNameTaken, confirm: (m) => window.confirm(m) });
 import { Alert, Button, Chip, Dialog, NODE_TYPE_LABEL, SegmentedControl, Select, Spinner, TextField, Textarea } from '../ui';
 import { nodeTitle } from './panelParts';
 import './panels.css';
@@ -68,7 +73,7 @@ export const PolygonBindDialog: React.FC = () => {
         } else {
           typeId = types[0].id;
         }
-        const obj = await createObject({ plan_id: planId, object_type_id: typeId, name, description: null });
+        const obj = await createObjectGuarded({ plan_id: planId, object_type_id: typeId, name, description: null });
         store.setDbObjects([
           ...dbObjects,
           { id: obj.id, name: obj.name, description: obj.description,
@@ -124,7 +129,7 @@ export const PolygonBindDialog: React.FC = () => {
           typeId = types[0].id;
         }
         const desc = description.trim() || null;
-        const obj = await createObject({ plan_id: planId, object_type_id: typeId, name, description: desc });
+        const obj = await createObjectGuarded({ plan_id: planId, object_type_id: typeId, name, description: desc });
         objectId   = obj.id;
         objectName = obj.name;
         store.setDbObjects([

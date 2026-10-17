@@ -88,12 +88,15 @@ class ObjectCreate(BaseModel):
     object_type_id: int
     name: str
     description: Optional[str] = None
+    # Название уже занято в структуре: по умолчанию 409 (object_name_taken); true — создать дубль осознанно
+    allow_duplicate: bool = False
 
 
 class ObjectUpdate(BaseModel):
     object_type_id: int
     name: str
     description: Optional[str] = None
+    allow_duplicate: bool = False
 
 
 class ObjectOut(BaseModel):
