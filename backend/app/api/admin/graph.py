@@ -30,7 +30,6 @@ from app.schemas.graph import (
     NavEdgeOut,
     NavNodeOut,
     ObjectWithPolygonOut,
-    PlanDimensionsIn,
     PlanGraphIn,
     PlanGraphOut,
     PlanSummary,
@@ -132,21 +131,6 @@ def _build_graph_out(plan: Plan, db: Session) -> PlanGraphOut:
             for o in objects
         ],
     )
-
-
-@router.patch("/plans/{plan_id}/dimensions", response_model=PlanGraphOut)
-def patch_plan_dimensions(plan_id: int, payload: PlanDimensionsIn, db: Session = Depends(get_db)):
-    """Update real_width / real_height / resolution without touching the nav graph."""
-    plan = db.query(Plan).filter(Plan.id == plan_id).one_or_none()
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-    plan.real_width = payload.real_width
-    plan.real_height = payload.real_height
-    plan.resolution = payload.resolution
-    bump_for_plan(db, plan_id)
-    db.commit()
-    db.refresh(plan)
-    return _build_graph_out(plan, db)
 
 
 # ── Cross-floor edge management ───────────────────────────────────────────────

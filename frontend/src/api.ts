@@ -364,17 +364,6 @@ export async function getPlansWithTransitions(): Promise<PlanWithTransitions[]> 
   return request<PlanWithTransitions[]>('/admin/transition-plans');
 }
 
-export async function patchPlanDimensions(
-  planId: number,
-  data: { real_width: number; real_height: number; resolution: number }
-): Promise<void> {
-  await request(`/admin/plans/${planId}/dimensions`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-}
-
 export async function uploadPlanImage(
   planId: number,
   file: File

@@ -158,9 +158,9 @@ def test_shaft_with_node_ids_bumps_other_mutations_do_not(env, ors):
     r = client.post("/admin/cross-floor-edges", json={"from_node_id": s1["room"], "to_node_id": s2["room"],
                                                       "distance": 7, "weight": 1})
     assert r.status_code == 201
-    r = client.patch(f"/admin/plans/{s2['plan']}/dimensions",
-                     json={"real_width": 50, "real_height": 60, "resolution": 5})
-    assert r.status_code == 200
+    # отдельного эндпоинта размеров больше нет: размеры уходят вместе с графом
+    assert client.patch(f"/admin/plans/{s2['plan']}/dimensions",
+                        json={"real_width": 50, "real_height": 60, "resolution": 5}).status_code in (404, 405)
     with Session() as db:
         otype = db.execute(text("SELECT id FROM object_type LIMIT 1")).scalar()
     r = client.post("/admin/objects", json={"plan_id": s2["plan"], "object_type_id": otype, "name": "Новый"})

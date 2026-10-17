@@ -76,13 +76,6 @@ class PlanGraphIn(BaseModel):
     deleted_object_ids: list[int] = []
 
 
-class PlanDimensionsIn(BaseModel):
-    """Patch just the physical dimensions of a plan without touching the nav graph."""
-    real_width: float
-    real_height: float
-    resolution: float  # px/m
-
-
 # ── Response schemas ──────────────────────────────────────────────────────────
 
 class NavNodeOut(BaseModel):
