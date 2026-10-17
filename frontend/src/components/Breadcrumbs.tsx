@@ -1,7 +1,8 @@
 import React, { useState, useCallback } from 'react';
-import { Breadcrumb, BreadcrumbLevel, TreeCampus, renameBreadcrumb } from '../api';
+import { Breadcrumb, BreadcrumbLevel, TreeCampus, getPlansWithTransitions, renameBreadcrumb } from '../api';
 import { IconChevronRight, IconEdit } from '../ui';
 import { PopoverMenu, MenuItem, MenuSeparator, MenuHeading } from './PopoverMenu';
+import { sameFloorTarget, structuresConnected } from './structureSwitch';
 
 interface Props {
   breadcrumbs: Breadcrumb[];
@@ -53,6 +54,24 @@ function navigateSibling(index: number, id: number, breadcrumbs: Breadcrumb[]) {
   breadcrumbs.slice(0, index).forEach((c, i) => p.set(PARAM_KEYS[i], String(c.id)));
   p.set(PARAM_KEYS[index], String(id));
   window.location.href = `?${p.toString()}`;
+}
+
+/**
+ * Смена строения: если между строениями есть переход и в новом есть этаж с тем же названием, открываем этот этаж сразу
+ * (человек идёт по переходу на тот же этаж), иначе — экран выбора, как раньше.
+ */
+async function switchStructure(index: number, targetId: number, breadcrumbs: Breadcrumb[], tree: TreeCampus[]) {
+  const floorId = sameFloorTarget(tree, breadcrumbs, targetId);
+  if (floorId != null) {
+    try {
+      const plans = await getPlansWithTransitions();
+      if (structuresConnected(tree, plans, breadcrumbs[index].id, targetId)) {
+        window.location.href = `?floor_id=${floorId}`;
+        return;
+      }
+    } catch { /* переходы не загрузились — обычный выбор строения */ }
+  }
+  navigateSibling(index, targetId, breadcrumbs);
 }
 
 const LEVEL_LABEL: Record<BreadcrumbLevel, string> = {
@@ -124,7 +143,11 @@ export function Breadcrumbs({ breadcrumbs, tree, onChange }: Props) {
                         <MenuItem
                           key={s.id}
                           selected={s.id === crumb.id}
-                          onSelect={() => { if (s.id !== crumb.id) navigateSibling(i, s.id, breadcrumbs); }}
+                          onSelect={() => {
+                            if (s.id === crumb.id) return;
+                            if (crumb.level === 'structure') void switchStructure(i, s.id, breadcrumbs, tree);
+                            else navigateSibling(i, s.id, breadcrumbs);
+                          }}
                         >
                           {s.name}
                         </MenuItem>
