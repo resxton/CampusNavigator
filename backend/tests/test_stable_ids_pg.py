@@ -215,15 +215,48 @@ def test_object_entries_follow_payload(env, ors):
     assert out["objects"][0]["nav_node_ids"] == [s1["exit"]]
     p["object_polygons"][0]["nav_node_client_ids"] = []
     assert _put(client, s1["plan"], p)["objects"][0]["nav_node_ids"] == []
-    # у объекта без записи в payload входы узлов этого плана удаляются (объект исчезает вместе с ним)
+    # объект, которого нет в payload, сервер НЕ трогает: ни сам объект, ни его входы
     with Session() as db:
         db.add(ObjectEntryNode(object_id=s1["obj"], nav_node_id=s1["room"]))
         db.commit()
     p["object_polygons"] = []
     _put(client, s1["plan"], p)
     with Session() as db:
-        assert db.query(ObjectEntryNode).filter(ObjectEntryNode.nav_node_id.in_([s1["room"], s1["exit"]])).count() == 0
+        assert db.get(Object, s1["obj"]) is not None
+        assert db.query(ObjectEntryNode).filter(ObjectEntryNode.nav_node_id == s1["room"]).count() == 1
+    # удаляется только объект, названный в deleted_object_ids; вместе с ним уходят и его входы
+    p["deleted_object_ids"] = [s1["obj"]]
+    _put(client, s1["plan"], p)
+    with Session() as db:
         assert db.get(Object, s1["obj"]) is None
+        assert db.query(ObjectEntryNode).filter(ObjectEntryNode.object_id == s1["obj"]).count() == 0
+
+
+def test_save_never_deletes_objects_the_editor_does_not_know(env, ors):
+    client, Session, ids = env
+    s1, s2 = ids["S1"], ids["S2"]
+    with Session() as db:
+        known = db.get(Object, s1["obj"])
+        # без полигона (редактор его не загружает) и «созданный в другой вкладке» через /admin/objects
+        bare = Object(plan_id=s1["plan"], object_type_id=known.object_type_id, name="без полигона")
+        other_tab = Object(plan_id=s1["plan"], object_type_id=known.object_type_id, name="из другой вкладки")
+        db.add_all([bare, other_tab])
+        db.commit()
+        bare_id, other_id = bare.id, other_tab.id
+        foreign_id = db.query(Object).filter(Object.plan_id == s2["plan"]).first().id
+    p = _editor_payload(_get(client, s1["plan"]))
+    p["object_polygons"] = []                       # ни одного полигона — раньше это стирало ВСЕ объекты плана
+    _put(client, s1["plan"], p)
+    with Session() as db:
+        assert {bare_id, other_id, s1["obj"]} <= {o.id for o in db.query(Object).filter(Object.plan_id == s1["plan"]).all()}
+    # id чужого плана в deleted_object_ids игнорируется; объект, который есть и в списке, и в удалённых, остаётся
+    p = _editor_payload(_get(client, s1["plan"]))
+    p["deleted_object_ids"] = [foreign_id, s1["obj"]]
+    _put(client, s1["plan"], p)
+    with Session() as db:
+        assert db.get(Object, foreign_id) is not None
+        assert db.get(Object, s1["obj"]) is not None
+        assert db.get(Object, bare_id) is not None
 
 
 def test_bad_payload_changes_nothing(env, ors):

@@ -7,7 +7,8 @@ PUT /admin/plans/{plan_id}/graph  — save full plan state from the editor
 The PUT saves nav_nodes/nav_edges as a DIFF against the stored plan: nodes keep their ids (the editor
 sends client_id = str(db id) for loaded nodes, a UUID for new ones), edges are matched by endpoint pair.
 Object polygon_points and nav_node_id are updated for each entry in
-`object_polygons`; objects not listed are left untouched.
+`object_polygons`; objects not listed are left untouched, and are deleted only when named in
+`deleted_object_ids`.
 """
 
 import math
@@ -615,11 +616,8 @@ def save_plan_graph(
         if pair not in seen_pairs:
             db.delete(edge)
 
-    # 5. Входы объектов: записи для узлов этого плана соответствуют ровно payload
-    if surviving:
-        db.query(ObjectEntryNode).filter(
-            ObjectEntryNode.nav_node_id.in_(surviving)
-        ).delete(synchronize_session=False)
+    # 5. Входы объектов: у перечисленных в payload объектов записи соответствуют ему ровно; входы остальных
+    # объектов (без полигона в редакторе) не трогаем — иначе объект остался бы без входов и пропал из маршрутов.
     if payload.object_polygons:
         object_ids = [op.object_id for op in payload.object_polygons]
         objects_by_id = {
@@ -649,12 +647,13 @@ def save_plan_graph(
                     db.add(ObjectEntryNode(object_id=obj.id, nav_node_id=db_node_id))
                     seen_entry.add(db_node_id)
 
-    # 6. Delete objects on this plan that are no longer bound to a polygon
+    # 6. Delete only the objects the editor explicitly removed (it saw them bound to a polygon and dropped it).
+    # Never infer deletion from absence: the editor loads only objects with a polygon, so everything else on the
+    # plan (no polygon yet, created through /admin/objects, created in another tab) must survive a save.
     listed_ids = {op.object_id for op in (payload.object_polygons or [])}
-    q = db.query(Object).filter(Object.plan_id == plan_id)
-    if listed_ids:
-        q = q.filter(~Object.id.in_(listed_ids))
-    q.delete(synchronize_session=False)
+    to_delete = set(payload.deleted_object_ids or []) - listed_ids
+    if to_delete:
+        db.query(Object).filter(Object.plan_id == plan_id, Object.id.in_(to_delete)).delete(synchronize_session=False)
 
     bump_for_plan(db, plan_id)
     admin_id = getattr(admin, "id", None)

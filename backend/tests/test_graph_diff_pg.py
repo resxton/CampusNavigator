@@ -125,15 +125,16 @@ def _random_payload(rng: random.Random, graph: dict) -> dict:
             n = rng.choice(nodes)
             n["lat"], n["lon"] = rng.choice(GPS + [(None, None)])
     cids = [n["client_id"] for n in nodes]
-    polygons = []
+    polygons, deleted = [], []
     for o in graph["objects"]:
         if rng.random() < 0.1:
-            continue   # объект выпал из payload → удаляется
+            deleted.append(o["id"])   # редактор убрал объект: удаляется только явно названный
+            continue
         pts = o["polygon_points"] or rng.choice([None, [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}]])
         entry = [c for c in cids if rng.random() < 0.15]
         polygons.append({"object_id": o["id"], "description": rng.choice([None, "д"]),
                          "polygon_points": pts, "nav_node_client_ids": entry})
-    return {"nav_nodes": nodes, "nav_edges": edges, "object_polygons": polygons}
+    return {"nav_nodes": nodes, "nav_edges": edges, "object_polygons": polygons, "deleted_object_ids": deleted}
 
 
 @pytest.mark.parametrize("seed", [20260101 + i for i in range(6)])

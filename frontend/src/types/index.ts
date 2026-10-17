@@ -127,6 +127,8 @@ export interface SavePayload {
     polygon_points: Array<{ x: number; y: number }>;
     nav_node_client_ids: string[];
   }>;
+  /** Объекты, которые редактор видел привязанными к полигону и убрал; только они удаляются на сервере. */
+  deleted_object_ids?: number[];
 }
 
 // Polygon drawn but not yet bound to a DB object
@@ -145,6 +147,8 @@ export interface EditorState {
   previewPoint: { x: number; y: number } | null;
   selectedPoints: string[];
   dbObjects: DbObject[];
+  /** Объекты, которые были привязаны к полигону при загрузке или в этой сессии: если полигон убран, объект удаляется при сохранении. */
+  seenObjectIds: number[];
   planId: number | null;
 
   // UI / creation helpers

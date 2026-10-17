@@ -71,6 +71,9 @@ class PlanGraphIn(BaseModel):
     nav_nodes: list[NavNodeIn] = []
     nav_edges: list[NavEdgeIn] = []
     object_polygons: list[ObjectPolygonIn] = []
+    # Объекты, которые редактор видел привязанными к полигону и убрал. Только они удаляются при сохранении;
+    # всё остальное (объекты без полигона, созданные в другой вкладке и т.п.) сервер не трогает.
+    deleted_object_ids: list[int] = []
 
 
 class PlanDimensionsIn(BaseModel):

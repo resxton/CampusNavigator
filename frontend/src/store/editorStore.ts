@@ -162,6 +162,9 @@ function applyAutoShaft(p: Point, shafts: Shaft[] | null) {
   notify(`Точка «${p.name}» привязана к существующей шахте ${KIND_LABEL[shaft.kind]} «${shaft.name}». Отвязать можно в свойствах точки.`, 'info');
 }
 
+const withObject = (ids: number[], id: number | undefined): number[] =>
+  id == null || ids.includes(id) ? ids : [...ids, id];
+
 const createInitialState = (): EditorState => ({
   points: [],
   connections: [],
@@ -171,6 +174,7 @@ const createInitialState = (): EditorState => ({
   previewPoint: null,
   selectedPoints: [],
   dbObjects: [],
+  seenObjectIds: [],
   planId: null,
   nodeTypeToCreate: 'room',
   autoBindOnMatch: true,
@@ -362,7 +366,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   addPolygon: (polygon) => {
     const { polygons } = get();
-    set({ polygons: [...polygons, polygon] });
+    set({ polygons: [...polygons, polygon], seenObjectIds: withObject(get().seenObjectIds, polygon.object_id) });
     get().saveHistory();
   },
 
@@ -384,7 +388,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     const { polygons } = get();
     const updated = [...polygons];
     updated[index] = { ...updated[index], ...updates };
-    set({ polygons: updated });
+    set({ polygons: updated, seenObjectIds: withObject(get().seenObjectIds, updated[index].object_id) });
     get().saveHistory();
   },
 
@@ -549,7 +553,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
   },
 
-  clear: () => set(createInitialState()),
+  clear: () => set({ ...createInitialState(), seenObjectIds: get().seenObjectIds }),   // «очистить» = убрать и объекты
 
   graphRevision: null,
   graphUpdatedAt: null,
@@ -594,6 +598,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       connections,
       polygons,
       dbObjects:  data.objects,
+      seenObjectIds: polygons.flatMap(p => (p.object_id != null ? [p.object_id] : [])),
       planId:     data.plan_id,
       realWidth:  data.real_width  ?? initial.realWidth,
       realHeight: data.real_height ?? initial.realHeight,
@@ -643,6 +648,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         nav_node_client_ids: p.nav_node_client_ids ?? [],
       }));
 
+    // Удаляем на сервере только то, что редактор видел привязанным к полигону и убрал; остальное не трогаем.
+    const kept = new Set(object_polygons.map(p => p.object_id));
+    const deleted_object_ids = s.seenObjectIds.filter(id => !kept.has(id));
+
     return {
       real_width:      s.realWidth,
       real_height:     s.realHeight,
@@ -651,6 +660,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       nav_nodes,
       nav_edges,
       object_polygons,
+      deleted_object_ids,
     };
   },
 }));

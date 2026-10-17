@@ -254,9 +254,30 @@ def _reference_module():
 def _summary(r):
     return dict(
         total=r.total_distance,
-        steps=[{k: v for k, v in vars(s).items() if k != "outdoor_path"} for s in r.steps],
+        # Тексты и иконки шагов с тех пор намеренно менялись (старт/финиш на выходе, лестницы на пути, цепочки
+        # этажей); эквивалентность — это тот же МАРШРУТ: узлы, планы, типы и дистанции шагов.
+        steps=[(s.node_id, s.plan_id, s.node_type, s.distance_m) for s in r.steps],
         segments=[(s.plan_id, s.floor_id, s.floor_name, s.polyline) for s in r.segments],
     )
+
+
+def _same_route(want, got) -> bool:
+    """
+    Тот же маршрут при намеренно изменённых подсказках: одинаковые итог и сегменты; шаги нового — подпоследовательность
+    старых (узлы, планы, типы), а пропавшие — только транзитные лестницы/лифты (цепочка этажей теперь один шаг до
+    конечного этажа с суммарной дистанцией).
+    """
+    if "error" in want or "error" in got:
+        return want == got
+    if want["total"] != got["total"] or want["segments"] != got["segments"]:
+        return False
+    old, new, j = want["steps"], got["steps"], 0
+    for step in old:
+        if j < len(new) and step[:3] == new[j][:3]:
+            j += 1
+        elif step[2] not in ("stairs", "elevator"):
+            return False
+    return j == len(new) and abs(sum(s[3] for s in old) - sum(s[3] for s in new)) < 0.05 * max(1, len(old))
 
 
 def _run(mod, graph, starts, ends, avoid):
@@ -309,7 +330,7 @@ def test_routes_are_equivalent_before_and_after_migration(migrated):
             want = _run(old, old_graph, entries[a], entries[b], avoid)
             got = _run(routing, new_graph, entries[a], entries[b], avoid)
             seen["error" if "error" in want else "route"] += 1
-            if want != got:
+            if not _same_route(want, got):
                 mismatches.append((a, b, avoid))
 
     # every pair of nodes inside each vertical group, node → node
@@ -321,7 +342,7 @@ def test_routes_are_equivalent_before_and_after_migration(migrated):
                     want = _run(old, old_graph, [group[i]], [group[j]], avoid)
                     got = _run(routing, new_graph, [group[i]], [group[j]], avoid)
                     seen["vertical"] += 1
-                    if want != got:
+                    if not _same_route(want, got):
                         mismatches.append((group[i], group[j], avoid))
 
     print("equivalence:", dict(seen), {k: len(v) for k, v in buckets.items()})
