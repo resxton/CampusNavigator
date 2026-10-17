@@ -111,6 +111,25 @@ def create_shaft(payload: ShaftCreate, db: Session = Depends(get_db)):
 def rename_shaft(shaft_id: int, payload: ShaftUpdate, db: Session = Depends(get_db)):
     shaft = _get_shaft(db, shaft_id)
     shaft.name = payload.name
+    try:   # уникальность (структура, тип, имя) проверяется здесь, на flush, до любых правок узлов
+        db.flush()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Shaft with this name and kind already exists") from e
+    # Узлы шахты называются так же, как она (так задумано): переименование шахты переименовывает все её узлы.
+    stale = db.query(NavNode.id, NavNode.plan_id).filter(
+        NavNode.shaft_id == shaft.id, NavNode.name.is_distinct_from(payload.name)
+    ).all()
+    if stale:
+        db.execute(
+            update(NavNode).where(NavNode.id.in_([r.id for r in stale])).values(name=payload.name)
+            .execution_options(synchronize_session=False)
+        )
+        # правка узлов в обход PUT графа: редактор открытого плана должен увидеть конфликт, а не вернуть старые имена
+        db.execute(
+            update(Plan).where(Plan.id.in_({r.plan_id for r in stale})).values(graph_revision=Plan.graph_revision + 1)
+            .execution_options(synchronize_session=False)
+        )
     bump_structure_revision(db, shaft.structure_id)
     try:
         db.commit()

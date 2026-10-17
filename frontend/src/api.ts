@@ -222,6 +222,9 @@ export async function deleteShaft(id: number): Promise<void> {
 /** Событие после успешного сохранения графа: шахты на сервере могли измениться. */
 export const GRAPH_SAVED_EVENT = 'vkrb-graph-saved';
 
+/** Шахта переименована на сервере (detail: { id, name }): сервер переименовал и её узлы, открытый план должен подхватить имена. */
+export const SHAFT_RENAMED_EVENT = 'vkrb-shaft-renamed';
+
 export type BreadcrumbLevel = 'campus' | 'building' | 'structure' | 'floor';
 export interface Breadcrumb { id: number; name: string; level: BreadcrumbLevel; }
 

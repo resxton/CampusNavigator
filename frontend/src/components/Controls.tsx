@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editorStore';
-import { loadPlanGraph, savePlanGraph, getGraphConflict, GraphConflictInfo } from '../api';
+import { loadPlanGraph, savePlanGraph, getGraphConflict, GraphConflictInfo, SHAFT_RENAMED_EVENT } from '../api';
 import { GraphConflictDialog } from './GraphConflictDialog';
 import {
   Badge, Button, Dialog, IconBack, IconButton, IconDownload, IconError, IconHelp, IconInfo,
@@ -107,6 +107,29 @@ export const Controls: React.FC<ControlsProps> = ({
     [points, connections, polygons, settings, realWidth, realHeight, resolution],
   );
   const dirty = currentSig !== savedSig;
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+
+  // Шахта переименована (панель «Связи между этажами»): сервер переименовал и её узлы. Подхватываем имена на
+  // открытом плане; если несохранённых правок не было, это не «изменения»; новую ревизию принимаем, только если она
+  // выросла ровно на 1 (это наша правка, иначе следующее сохранение дало бы конфликт самому себе).
+  useEffect(() => {
+    const onRenamed = async (e: Event) => {
+      const { id, name } = (e as CustomEvent<{ id: number; name: string }>).detail;
+      const st = useEditorStore.getState();
+      if (!st.points.some(p => p.shaft_id === id && p.name !== name)) return;
+      const wasDirty = dirtyRef.current;
+      st.renameShaftLocally(id, name);
+      if (!wasDirty) setSavedSig(JSON.stringify(useEditorStore.getState().exportForServer()));
+      try {
+        const fresh = await loadPlanGraph(planId);
+        const known = useEditorStore.getState().graphRevision;
+        if (known != null && fresh.revision === known + 1) useEditorStore.getState().setGraphRevision(fresh.revision);
+      } catch { /* нет связи: расхождение ревизий покажет диалог конфликта при сохранении */ }
+    };
+    window.addEventListener(SHAFT_RENAMED_EVENT, onRenamed);
+    return () => window.removeEventListener(SHAFT_RENAMED_EVENT, onRenamed);
+  }, [planId]);
 
   // Закрытие/перезагрузка вкладки с несохранёнными правками: без этого смена масштаба оставила бы план «съехавшим»
   useEffect(() => {

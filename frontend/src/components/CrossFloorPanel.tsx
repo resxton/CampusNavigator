@@ -5,6 +5,7 @@ import {
   deleteCrossFloorEdge,
   getPlansWithTransitions,
   renameShaft,
+  SHAFT_RENAMED_EVENT,
   deleteShaft,
   CrossFloorEdge,
   PlanWithTransitions,
@@ -87,6 +88,7 @@ function ShaftsSection() {
     try {
       const updated = await renameShaft(renaming.id, n);
       setShafts((shafts ?? []).map(sh => sh.id === updated.id ? updated : sh));
+      window.dispatchEvent(new CustomEvent(SHAFT_RENAMED_EVENT, { detail: { id: updated.id, name: updated.name } }));
       setRenaming(null);
     } catch (e) {
       setErr((e as Error).message.includes('409')

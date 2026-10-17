@@ -61,6 +61,10 @@ interface EditorStore extends EditorState {
   setShafts: (shafts: Shaft[]) => void;
   /** Шахта удалена на сервере: отвязать от неё точки текущего плана (без записи в историю). */
   detachShaftLocally: (shaftId: number) => void;
+  /** Шахта переименована на сервере: узлы шахты на текущем плане получают то же название (без записи в историю). */
+  renameShaftLocally: (shaftId: number, name: string) => void;
+  /** Принять новую ревизию графа (после серверной правки узлов, о которой редактор знает сам). */
+  setGraphRevision: (revision: number) => void;
 
   /** Версия графа, известная редактору: обновляется только ответами GET/PUT графа. */
   graphRevision: number | null;
@@ -230,6 +234,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       points: points.map(p => p.shaft_id === shaftId ? { ...p, shaft_id: null } : p),
     });
   },
+
+  renameShaftLocally: (shaftId, name) => {
+    set({ points: get().points.map(p => (p.shaft_id === shaftId && p.name !== name ? { ...p, name } : p)) });
+  },
+
+  setGraphRevision: (revision) => set({ graphRevision: revision }),
 
   setMode: (mode) => set({ mode, lastCorridorNodeId: null }),
 
