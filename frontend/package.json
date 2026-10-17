@@ -10,7 +10,8 @@
     "check:contrast": "node scripts/check-contrast.mjs",
     "test": "echo \"Error: no test specified\" && exit 1",
     "check:naming": "node --no-warnings scripts/check-naming.mjs",
-    "check:switch": "node --no-warnings scripts/check-switch.mjs"
+    "check:switch": "node --no-warnings scripts/check-switch.mjs",
+    "check:settings": "node --no-warnings scripts/check-settings.mjs"
   },
   "keywords": [],
   "author": "",

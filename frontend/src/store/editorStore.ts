@@ -11,19 +11,7 @@ import {
 import { notify } from '../components/shaftNotify';
 import { CANVAS_DEFAULTS, AUTO_CONNECT_NEAREST } from '../constants';
 
-const DEFAULT_SETTINGS: EditorSettings = {
-  pointRadius: 6,
-  pointColor: '#007AFF',
-  pointStrokeColor: '#FFFFFF',
-  lineWidth: 2,
-  lineColor: '#4A90E2',
-  askNames: true,
-  polygonVertexRadius: 4,
-  polygonVertexColor: '#8E8E93',
-  polygonFillColor: '#F2F2F2',
-  polygonStrokeColor: '#BDBDBD',
-  polygonOpacity: 0.7,
-};
+import { DEFAULT_SETTINGS, mergeEditorSettings } from '../editorSettings';
 
 // Fields captured in undo/redo snapshots.
 // Image is intentionally excluded — it can be several MB and would bloat memory.
@@ -626,7 +614,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       realWidth:  data.real_width  ?? initial.realWidth,
       realHeight: data.real_height ?? initial.realHeight,
       resolution: data.resolution  ?? initial.resolution,
-      settings:   data.editor_settings ?? initial.settings,
+      settings:   mergeEditorSettings(data.editor_settings),
       image:      data.image_url,
       graphRevision:  data.revision ?? null,
       graphUpdatedAt: data.updated_at ?? null,

@@ -4,6 +4,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import App from './App';
 import { LoginGate } from './components/LoginGate';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Gallery } from './ui/Gallery';
 
 const params = new URLSearchParams(window.location.search);
@@ -16,7 +17,9 @@ if (params.get('view') === 'ds') {
   root.render(
     <React.StrictMode>
       <LoginGate>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </LoginGate>
     </React.StrictMode>
   );

@@ -93,6 +93,7 @@ frontend() {
   log "frontend: контраст";  npm run -s check:contrast
   log "frontend: автоимена точек"; npm run -s check:naming
   log "frontend: смена строения в крошках"; npm run -s check:switch
+  log "frontend: настройки плана при загрузке"; npm run -s check:settings
   log "frontend: сборка (во временный каталог, dist не трогаю)"
   TMP_OUT="$(mktemp -d)"
   npx webpack --mode production --output-path "$TMP_OUT" 2>&1 | grep -E "compiled|ERROR|error" || true
