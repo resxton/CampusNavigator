@@ -416,20 +416,29 @@ def _structure_or_404(db: Session, structure_id: int) -> Structure:
     return structure
 
 
-OFFLINE_SCHEMA_VERSION = 1
+# Версия ФОРМАТА экспорта (не контента). Растёт при изменении набора/смысла полей: клиенты с уже скачанными
+# данными старого формата увидят «есть обновление» (версия структуры меняется) и скачают заново, а клиент,
+# не знающий новый формат, откажется его принимать, а не молча будет работать на неполных данных.
+#   1 — исходный (узлы/рёбра/объекты/этажи);
+#   2 — + шахты (shaft_id, Floor.level), exit_zone, outdoor_links, cross_structure_edges, content_revision.
+OFFLINE_SCHEMA_VERSION = 2
 
 
-def _digest_version(plan_agg, object_agg, node_agg, edge_agg, content_revision: int) -> str:
+def _digest_version(plan_agg, object_agg, node_agg, edge_agg, content_revision: int, schema_version: int = 1) -> str:
     """
-    Чистая функция свёртки агрегатов в version. Для content_revision == 0 результат
-    байт-в-байт совпадает с прежним (до введения content_revision), чтобы уже скачанные
-    клиентами структуры не считались устаревшими до первой правки.
+    Чистая функция свёртки агрегатов в version. Для content_revision == 0 и schema_version == 1 результат
+    байт-в-байт совпадает с прежним (до введения content_revision и версии формата), поэтому добавки
+    подмешиваются только когда они больше «нулевых». Версия формата входит в хэш, чтобы смена формата экспорта
+    меняла version у ВСЕХ структур: иначе клиент получит 304 и останется на данных старого формата.
     """
+    suffix = f"-s{schema_version}" if schema_version > 1 else ""
     if not plan_agg[1]:
-        return "empty" if content_revision <= 0 else f"empty-{content_revision}"
+        return ("empty" if content_revision <= 0 else f"empty-{content_revision}") + suffix
     raw = "|".join(str(part) for group in (plan_agg, object_agg, node_agg, edge_agg) for part in group)
     if content_revision > 0:
         raw += f"|r{content_revision}"
+    if schema_version > 1:
+        raw += f"|s{schema_version}"
     return hashlib.md5(raw.encode()).hexdigest()
 
 
@@ -489,6 +498,7 @@ def _compute_versions(db: Session, structures: list[Structure]) -> dict[int, str
             node_aggs.get(s.id, empty),
             edge_aggs.get(s.id, empty),
             s.content_revision or 0,
+            OFFLINE_SCHEMA_VERSION,
         )
         for s in structures
     }
