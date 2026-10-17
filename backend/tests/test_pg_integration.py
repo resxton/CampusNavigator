@@ -38,7 +38,9 @@ import importlib.util
 pytestmark = pytest.mark.pg
 
 ADMIN_URL = os.getenv("VKRB_TEST_PG_ADMIN_URL", "postgresql+psycopg2://postgres:postgres@localhost:55432/postgres")
-BACKUP = Path(os.getenv("VKRB_TEST_BACKUP", "~/backups/vkrb/vkrb_20261016_182444.sql.gz")).expanduser()
+# Дамп ДО миграций (без шахт и Alembic): тесты проверяют именно обновление старой базы, поэтому свежий дамп не годится.
+# Копия лежит вне каталога ротации ~/backups/vkrb (там дампы старше 14 дней удаляются).
+BACKUP = Path(os.getenv("VKRB_TEST_BACKUP", "~/backups/vkrb-fixtures/premigration_20261016.sql.gz")).expanduser()
 BACKEND = Path(__file__).resolve().parent.parent
 
 
