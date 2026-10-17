@@ -4,7 +4,7 @@ Floor plans uploaded by admins are large PNG files (often 3–5 MB).  The mobile
 client downloads them over a slow tunnel, which times out.  This module
 re-encodes them once on upload:
 
-- resize to fit within MAX_DIM (longest side, in pixels)
+- resize to fit within MAX_DIM (longest side, in pixels; larger images are only ever scaled DOWN)
 - quantize PNG to ≤256 palette colors when the image has many flat regions
 - enable maximum zlib compression
 
@@ -16,7 +16,9 @@ import io
 
 from PIL import Image
 
-MAX_DIM = 2400          # longest side in pixels; floor plans rarely need more
+# Longest side in pixels. 4096 matches the iOS decode cap (ImageDecoder.maxPixelSize), so a plan is never resized twice,
+# and keeps ~17 px/m on a 240 m building (2400 gave ~10 px/m: wall lines of 2 px, soft at deep zoom).
+MAX_DIM = 4096
 PNG_COMPRESS_LEVEL = 9  # zlib max
 PALETTE_COLORS = 256
 
@@ -31,7 +33,8 @@ def optimize_plan_image(content: bytes, mime_type: str) -> tuple[bytes, str]:
 
     w, h = img.size
     longest = max(w, h)
-    if longest > MAX_DIM:
+    resized = longest > MAX_DIM
+    if resized:
         scale = MAX_DIM / longest
         img = img.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
 
@@ -44,7 +47,9 @@ def optimize_plan_image(content: bytes, mime_type: str) -> tuple[bytes, str]:
     img.save(buf, format="PNG", optimize=True, compress_level=PNG_COMPRESS_LEVEL)
     optimized = buf.getvalue()
 
-    if len(optimized) >= len(content):
+    # Потолок по размерам обязателен: если картинку пришлось уменьшать, отдаём уменьшенную, даже когда файл вышел не меньше.
+    # Исходник оставляем только если уменьшения не было и пережатие ничего не дало.
+    if not resized and len(optimized) >= len(content):
         return content, mime_type
 
     return optimized, "image/png"
