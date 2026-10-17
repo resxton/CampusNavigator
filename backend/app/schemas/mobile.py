@@ -280,6 +280,8 @@ class PlanSegment(BaseModel):
     plan_photo_url: Optional[str] = None
     image_pixel_width: Optional[float] = None
     image_pixel_height: Optional[float] = None
+    # Real width of the plan in metres (None if unknown): lets the client pick an initial zoom by scale.
+    real_width: Optional[float] = None
     # Ordered coordinates for drawing the route polyline on the plan image
     polyline: list[dict]
 

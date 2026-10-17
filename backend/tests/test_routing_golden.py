@@ -41,6 +41,7 @@ def _build(exports: list[dict]):
                 photo_url=plan.get("photo_url"),
                 image_pixel_width=plan.get("image_pixel_width"),
                 image_pixel_height=plan.get("image_pixel_height"),
+                real_width=plan.get("real_width"),
             )
         for n in ex["nav_nodes"]:
             if n["id"] in seen_nodes or n["plan_id"] not in plans:
@@ -141,3 +142,13 @@ def test_unknown_endpoint_raises():
             adjacency, nodes, edge_costs, edge_waypoints, [999_999], entries[500],
             avoid_stairs=False, plan_meta_fn=lambda ids: {},
         )
+
+
+@pytest.mark.parametrize("exports,live,endpoints", CASES)
+def test_segments_carry_the_real_plan_width_in_metres(exports, live, endpoints):
+    """Клиент выбирает начальный зум по реальной ширине плана (метры), а не одним числом на все планы."""
+    loaded = [_load(e) for e in exports]
+    width_by_plan = {fl["plan"]["id"]: fl["plan"].get("real_width") for ex in loaded for fl in ex["floors"] if fl["plan"]}
+    route = _route(loaded, **endpoints)
+    assert route.segments and all(s.real_width == width_by_plan[s.plan_id] for s in route.segments)
+    assert any(s.real_width for s in route.segments), "в фикстурах у планов должна быть ширина в метрах"

@@ -853,6 +853,7 @@ def build_route(
                 plan_photo_url=seg.plan_photo_url,
                 image_pixel_width=seg.image_pixel_width,
                 image_pixel_height=seg.image_pixel_height,
+                real_width=seg.real_width,
                 polyline=seg.polyline,
             )
             for seg in route.segments

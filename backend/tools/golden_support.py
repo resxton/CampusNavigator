@@ -43,6 +43,7 @@ def build(exports: list[dict]):
                 photo_url=plan.get("photo_url"),
                 image_pixel_width=plan.get("image_pixel_width"),
                 image_pixel_height=plan.get("image_pixel_height"),
+                real_width=plan.get("real_width"),
             )
         for n in ex["nav_nodes"]:
             if n["id"] in seen_nodes or n["plan_id"] not in plans:

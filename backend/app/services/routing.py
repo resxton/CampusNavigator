@@ -117,6 +117,8 @@ class PlanSegmentData:
     image_pixel_width: Optional[float]
     image_pixel_height: Optional[float]
     polyline: list[dict]   # [{"x": float, "y": float}, ...]
+    # Реальная ширина плана в метрах: клиент по ней выбирает начальный зум (показать ~50 м), а не одно число на все планы
+    real_width: Optional[float] = None
 
 
 @dataclass
@@ -906,6 +908,7 @@ class _PlanMeta:
     photo_url: Optional[str]
     image_pixel_width: Optional[float]
     image_pixel_height: Optional[float]
+    real_width: Optional[float] = None   # метры
 
 
 def _plan_meta(db: Session, plan_ids: set[int]) -> dict[int, _PlanMeta]:
@@ -920,6 +923,7 @@ def _plan_meta(db: Session, plan_ids: set[int]) -> dict[int, _PlanMeta]:
             photo_url=effective_photo_url(p.photo_url, p.minio_object_key),
             image_pixel_width=w,
             image_pixel_height=h,
+            real_width=p.real_width,
         )
     return result
 
@@ -1067,6 +1071,7 @@ def _compute_route_on_graph(
                 image_pixel_width=meta.image_pixel_width,
                 image_pixel_height=meta.image_pixel_height,
                 polyline=_segment_polyline(cur_seg_nodes),
+                real_width=meta.real_width,
             ))
             cur_plan_id = node.plan_id
             cur_floor_id = node.floor_id
@@ -1081,6 +1086,7 @@ def _compute_route_on_graph(
         image_pixel_width=meta.image_pixel_width,
         image_pixel_height=meta.image_pixel_height,
         polyline=_segment_polyline(cur_seg_nodes),
+        real_width=meta.real_width,
     ))
 
     return RouteData(
