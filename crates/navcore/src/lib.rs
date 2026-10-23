@@ -131,7 +131,7 @@ impl Engine {
 
         if q.avoid_stairs {
             // В стоимости Дейкстры сидит штраф за лестницы; сообщаем реальную длину (те же стоимости рёбер, что у шагов).
-            total = util::py_sum(path.windows(2).map(|w| g.edge_cost(w[0], w[1])));
+            total = path.windows(2).map(|w| g.edge_cost(w[0], w[1])).sum();
         }
 
         let steps = steps::build_steps(g, &path);

@@ -3,7 +3,7 @@
 
 use crate::graph::{is_inter_floor, levels, Graph, Node};
 use crate::model::{GeoPoint, Step};
-use crate::util::{py_sum, round1, round_int};
+use crate::util::{round1, round_int};
 
 pub const DIR_DESTINATION: &str = "destination";
 pub const DIR_STRAIGHT: &str = "straight";
@@ -256,7 +256,7 @@ pub(crate) fn build_steps(graph: &Graph, path: &[i64]) -> Vec<Step> {
 
             for ((seg_s, seg_prev), seg_e) in seg_starts.iter().zip(seg_prevs.iter()).zip(seg_ends.iter()) {
                 let (seg_s, seg_e) = (*seg_s, *seg_e);
-                let seg_dist: f64 = py_sum((seg_s..seg_e).map(|k| pwc[k].1));
+                let seg_dist: f64 = (seg_s..seg_e).map(|k| pwc[k].1).sum();
                 let seg_first = pwc[seg_s].0;
                 // второй узел отрезка (или узел сразу после коридора) для направления
                 let seg_second: Option<&Node> = if seg_s + 1 < seg_e {
@@ -311,7 +311,7 @@ pub(crate) fn build_steps(graph: &Graph, path: &[i64]) -> Vec<Step> {
                 let up = direction == DIR_STAIRS_UP || direction == DIR_ELEVATOR_UP;
                 let verb = if up { "Поднимитесь" } else { "Спуститесь" };
                 let how = if is_elevator { "на лифте" } else { "по лестнице" };
-                vert_dist = round1(py_sum((i..end).map(|k| pwc[k].1)));
+                vert_dist = round1((i..end).map(|k| pwc[k].1).sum());
                 (direction, format!("{verb} {how}{}", on_floor(&target.floor_name)))
             } else {
                 // Лестничная клетка/лифт просто лежит на пути по этажу — не подъём.
