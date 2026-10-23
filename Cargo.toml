@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/navcore", "crates/navcore-py"]
+members = ["crates/navcore", "crates/navcore-py", "crates/navcore-ffi"]
 # Дальше (по мере надобности): navcore-py (PyO3), navcore-ffi (UniFFI: Swift/Kotlin), navcore-wasm, navcore-server (axum)
 
 [workspace.package]

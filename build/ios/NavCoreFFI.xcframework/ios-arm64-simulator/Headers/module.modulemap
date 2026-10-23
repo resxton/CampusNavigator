@@ -1,0 +1,4 @@
+module navcore_ffiFFI {
+    header "navcore_ffiFFI.h"
+    export *
+}

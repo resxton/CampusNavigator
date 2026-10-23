@@ -1,0 +1,23 @@
+[package]
+name = "navcore-ffi"
+version = "0.1.0"
+description = "Привязки navcore для Swift/Kotlin (UniFFI): статическая библиотека для iOS/Android"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "navcore_ffi"
+crate-type = ["lib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+navcore_engine = { package = "navcore", path = "../navcore" }
+uniffi = "0.29"
