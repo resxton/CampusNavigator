@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/navcore"]
+# Дальше (по мере надобности): navcore-py (PyO3), navcore-ffi (UniFFI: Swift/Kotlin), navcore-wasm, navcore-server (axum)
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3

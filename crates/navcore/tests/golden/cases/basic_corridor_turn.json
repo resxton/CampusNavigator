@@ -1,0 +1,192 @@
+{
+ "name": "basic_corridor_turn",
+ "exports": [
+  {
+   "version": "synthetic",
+   "structure_id": 1,
+   "structure_name": "Корпус 1",
+   "building_name": "Здание 1",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 10,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 10,
+      "floor_id": 10,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 1001,
+     "plan_id": 10,
+     "x": 0.0,
+     "y": 0.0,
+     "name": "A",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 1002,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 1003,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 1004,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 1005,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 200.0,
+     "name": "B",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 100001,
+     "from_node_id": 1001,
+     "to_node_id": 1002,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100002,
+     "from_node_id": 1002,
+     "to_node_id": 1003,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100003,
+     "from_node_id": 1003,
+     "to_node_id": 1004,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100004,
+     "from_node_id": 1004,
+     "to_node_id": 1005,
+     "distance": 10.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 101,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "A",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      1001
+     ]
+    },
+    {
+     "id": 102,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "B",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      1005
+     ]
+    }
+   ]
+  }
+ ],
+ "query": {
+  "from": {
+   "kind": "object",
+   "id": 101
+  },
+  "to": {
+   "kind": "object",
+   "id": 102
+  }
+ },
+ "avoid_stairs": false,
+ "expected_route": {
+  "total_distance": 40.0,
+  "steps": [
+   {
+    "step": 1,
+    "direction": "turn_right",
+    "instruction": "Выйдите из A",
+    "plan_id": 10,
+    "node_id": 1001,
+    "distance_m": 10.0
+   },
+   {
+    "step": 2,
+    "direction": "turn_right",
+    "instruction": "Поверните направо и следуйте по коридору ~10м",
+    "plan_id": 10,
+    "node_id": 1002,
+    "distance_m": 10.0
+   },
+   {
+    "step": 3,
+    "direction": "turn_right",
+    "instruction": "Поверните направо и следуйте по коридору ~20м",
+    "plan_id": 10,
+    "node_id": 1003,
+    "distance_m": 20.0
+   },
+   {
+    "step": 4,
+    "direction": "destination",
+    "instruction": "Войдите в B",
+    "plan_id": 10,
+    "node_id": 1005,
+    "distance_m": 0.0
+   }
+  ],
+  "segment_plan_ids": [
+   10
+  ]
+ }
+}

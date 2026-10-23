@@ -1,0 +1,11 @@
+[package]
+name = "navcore"
+version = "0.1.0"
+description = "Ядро маршрутизации навигатора МГТУ: граф, кратчайший путь, шаги маршрута"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
