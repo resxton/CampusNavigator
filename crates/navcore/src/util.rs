@@ -9,6 +9,24 @@ pub fn round1(x: f64) -> f64 {
     format!("{x:.1}").parse().unwrap_or(x)
 }
 
+/// Python 3.12 `sum()` для float: суммирование с компенсацией (Нюмайер), результат иногда отличается от
+/// простой суммы на последний бит, а после округления до 0.1 — на целую десятую.
+pub fn py_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut sum, mut comp) = (0.0f64, 0.0f64);
+    for x in values {
+        let t = sum + x;
+        if t.is_finite() {
+            if sum.abs() >= x.abs() {
+                comp += (sum - t) + x;
+            } else {
+                comp += (x - t) + sum;
+            }
+        }
+        sum = t;
+    }
+    if comp != 0.0 && (sum + comp).is_finite() { sum + comp } else { sum }
+}
+
 /// Python `round(x)` для целого результата: на середине к чётному (0.5 → 0, 1.5 → 2, 2.5 → 2).
 pub fn round_int(x: f64) -> i64 {
     x.round_ties_even() as i64
@@ -49,6 +67,14 @@ mod tests {
         assert_eq!(round1(155.84999), 155.8);
         assert_eq!(round1(0.0), 0.0);
         assert!(round1(f64::INFINITY).is_infinite());
+    }
+
+    #[test]
+    fn py_sum_is_compensated_like_python() {
+        // sum([0.1]*10) в Python 3.12 = 1.0 (простая сумма даёт 0.9999999999999999)
+        assert_eq!(py_sum(std::iter::repeat(0.1).take(10)), 1.0);
+        assert_eq!(py_sum([]), 0.0);
+        assert_eq!(py_sum([1e100, 1.0, -1e100]), 1.0);
     }
 
     #[test]
