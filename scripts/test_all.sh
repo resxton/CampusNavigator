@@ -57,6 +57,18 @@ backend() {
   [[ -f "$backup" ]] || fail "нет дампа до миграций: $backup (задайте VKRB_TEST_BACKUP или восстановите файл)"
   export VKRB_TEST_BACKUP="$backup"
 
+  # Rust-ядро маршрутизации (репозиторий navcore рядом с VKRB): собираем колесо и кладём в PYTHONPATH на время тестов.
+  local navcore="${NAVCORE_DIR:-$ROOT/../navcore}"
+  [[ -d "$navcore/crates/navcore-py" ]] || fail "нет репозитория navcore: $navcore (задайте NAVCORE_DIR)"
+  command -v cargo >/dev/null || fail "нужен cargo (Rust): brew install rust"
+  local wheels; wheels="$(mktemp -d)"
+  log "navcore: сборка колеса (maturin)"
+  local mt="${MATURIN:-maturin}"
+  command -v "$mt" >/dev/null || { "$py" -m venv "$wheels/venv" && "$wheels/venv/bin/pip" install -q maturin && mt="$wheels/venv/bin/maturin"; }
+  (cd "$navcore/crates/navcore-py" && "$mt" build --release -q -o "$wheels/dist" >/dev/null) || fail "не собралось navcore"
+  (cd "$wheels" && mkdir site && cd site && "$py" -m zipfile -e "$wheels"/dist/navcore-*.whl .) || fail "не распаковалось колесо navcore"
+  export PYTHONPATH="$wheels/site${PYTHONPATH:+:$PYTHONPATH}"
+
   local port
   port="$("$py" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
   CONTAINER="vkrb-test-pg-$$"

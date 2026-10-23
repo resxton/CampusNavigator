@@ -30,6 +30,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      additional_contexts:
+        navcore: ../navcore   # Rust-ядро маршрутизации (соседний репозиторий)
     environment:
       DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/vkrb
       MINIO_ENDPOINT: minio:9000

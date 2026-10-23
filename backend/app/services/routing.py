@@ -974,6 +974,13 @@ def compute_route(
     starts = _resolve_endpoints(db, from_object_id, from_node_id, "from")
     ends   = _resolve_endpoints(db, to_object_id, to_node_id, "to")
 
+    from app.services import routing_rust
+    if routing_rust.engine_name() == "rust":
+        return routing_rust.compute(
+            db, starts, ends, avoid_stairs,
+            from_object_id, to_object_id, from_node_id, to_node_id,
+        )
+
     outdoor_links = _load_outdoor_links(db)
     adjacency, nodes, edge_costs, edge_waypoints = _load_graph(db, outdoor_links)
 
