@@ -127,11 +127,13 @@ pub struct Query {
 }
 
 /// Конец маршрута: помещение (у него могут быть несколько входов) или отдельный узел (например, вход в здание).
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Endpoint {
     Node { id: i64 },
     Object { id: i64 },
+    /// Готовый список узлов-входов (вызывающий сам разрешил помещение в узлы).
+    Nodes { ids: Vec<i64> },
 }
 
 // ── Выход ───────────────────────────────────────────────────────────────────

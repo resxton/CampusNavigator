@@ -1,0 +1,15 @@
+[package]
+name = "navcore-py"
+version = "0.1.0"
+description = "Python-модуль navcore (PyO3): движок маршрутизации для сервера"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "navcore_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+navcore_engine = { package = "navcore", path = "../navcore" }
+pyo3 = { version = "0.25", features = ["abi3-py39", "extension-module"] }

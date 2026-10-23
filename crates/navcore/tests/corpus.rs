@@ -35,7 +35,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn query(c: &Case, avoid: bool) -> Query {
-    Query { from: c.query.from, to: c.query.to, avoid_stairs: avoid }
+    Query { from: c.query.from.clone(), to: c.query.to.clone(), avoid_stairs: avoid }
 }
 
 fn approx(a: f64, b: f64) -> bool {

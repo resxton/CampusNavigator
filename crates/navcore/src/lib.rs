@@ -114,8 +114,8 @@ impl Engine {
 
     pub fn route(&self, q: &Query) -> Result<Route, RouteError> {
         let g = &self.graph;
-        let mut starts = self.endpoint_nodes(q.from);
-        let mut ends = self.endpoint_nodes(q.to);
+        let mut starts = self.endpoint_nodes(&q.from);
+        let mut ends = self.endpoint_nodes(&q.to);
         starts.retain(|s| g.nodes.contains_key(s));
         ends.retain(|e| g.nodes.contains_key(e));
         if starts.is_empty() {
@@ -136,8 +136,8 @@ impl Engine {
 
         let steps = steps::build_steps(g, &path);
         let segments = self.build_segments(&path);
-        let (from_object_id, from_node_id) = split(q.from);
-        let (to_object_id, to_node_id) = split(q.to);
+        let (from_object_id, from_node_id) = split(&q.from);
+        let (to_object_id, to_node_id) = split(&q.to);
         Ok(Route {
             from_object_id,
             to_object_id,
@@ -149,10 +149,11 @@ impl Engine {
         })
     }
 
-    fn endpoint_nodes(&self, e: Endpoint) -> Vec<i64> {
+    fn endpoint_nodes(&self, e: &Endpoint) -> Vec<i64> {
         match e {
-            Endpoint::Node { id } => vec![id],
-            Endpoint::Object { id } => self.graph.objects.get(&id).cloned().unwrap_or_default(),
+            Endpoint::Node { id } => vec![*id],
+            Endpoint::Object { id } => self.graph.objects.get(id).cloned().unwrap_or_default(),
+            Endpoint::Nodes { ids } => ids.clone(),
         }
     }
 
@@ -209,9 +210,10 @@ impl Engine {
     }
 }
 
-fn split(e: Endpoint) -> (Option<i64>, Option<i64>) {
+fn split(e: &Endpoint) -> (Option<i64>, Option<i64>) {
     match e {
-        Endpoint::Object { id } => (Some(id), None),
-        Endpoint::Node { id } => (None, Some(id)),
+        Endpoint::Object { id } => (Some(*id), None),
+        Endpoint::Node { id } => (None, Some(*id)),
+        Endpoint::Nodes { .. } => (None, None),
     }
 }
