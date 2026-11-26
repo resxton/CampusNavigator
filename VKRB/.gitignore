@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+
+
+.venv/
+venv/
+ENV/
+
+
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+
+Thumbs.db
+Desktop.ini
+
+*.log
+
+# Build / cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Example plans (large media)
+
+Планы помещений/
+
+# Frontend
+frontend/dist/
+frontend/node_modules/
+
+backend/db/*.db

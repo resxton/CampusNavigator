@@ -1,37 +1,15 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyd
-.Python
-
-
-.venv/
-venv/
-ENV/
-
-
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
-.vscode/
+*.pem
+*.key
+
+# Local tools and OS files
+.DS_Store
+.claude/
 .idea/
+.vscode/
 
-Thumbs.db
-Desktop.ini
-
-*.log
-
-# Build / cache
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Example plans (large media)
-
-Планы помещений/
-
-# Frontend
-frontend/dist/
-frontend/node_modules/
-
-backend/db/*.db
+# Generated iOS bindings and libraries
+/navcore/build/

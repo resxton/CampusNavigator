@@ -1,0 +1,1409 @@
+{
+ "name": "random_026",
+ "exports": [
+  {
+   "version": "synthetic",
+   "structure_id": 1,
+   "structure_name": "Корпус 1",
+   "building_name": "Здание A",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 10,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 10,
+      "floor_id": 10,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 1,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 2,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 3,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 300.0,
+     "name": "к3",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 4,
+     "plan_id": 10,
+     "x": 100.0,
+     "y": 0.0,
+     "name": "к4",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 5,
+     "plan_id": 10,
+     "x": 0.0,
+     "y": 300.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 6,
+     "plan_id": 10,
+     "x": 200.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 7,
+     "plan_id": 10,
+     "x": 300.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 8,
+     "plan_id": 10,
+     "x": 500.0,
+     "y": 500.0,
+     "name": "Переход",
+     "node_type": "passage",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 9,
+     "plan_id": 10,
+     "x": 520.0,
+     "y": 500.0,
+     "name": "Выход",
+     "node_type": "exit",
+     "lat": 55.7602,
+     "lon": 37.6802
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 100001,
+     "from_node_id": 4,
+     "to_node_id": 6,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100002,
+     "from_node_id": 1,
+     "to_node_id": 6,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100003,
+     "from_node_id": 7,
+     "to_node_id": 4,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100004,
+     "from_node_id": 3,
+     "to_node_id": 4,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100005,
+     "from_node_id": 2,
+     "to_node_id": 7,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100006,
+     "from_node_id": 5,
+     "to_node_id": 4,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100007,
+     "from_node_id": 4,
+     "to_node_id": 3,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100008,
+     "from_node_id": 4,
+     "to_node_id": 2,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100009,
+     "from_node_id": 8,
+     "to_node_id": 1,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 100010,
+     "from_node_id": 9,
+     "to_node_id": 7,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 100003,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o3",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      3
+     ]
+    },
+    {
+     "id": 100004,
+     "plan_id": 10,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o4",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      4
+     ]
+    }
+   ]
+  },
+  {
+   "version": "synthetic",
+   "structure_id": 2,
+   "structure_name": "Корпус 2",
+   "building_name": "Здание A",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 20,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 20,
+      "floor_id": 20,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 21,
+     "name": "2 этаж",
+     "sort_order": 2,
+     "plan": {
+      "id": 21,
+      "floor_id": 21,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 22,
+     "name": "3 этаж",
+     "sort_order": 3,
+     "plan": {
+      "id": 22,
+      "floor_id": 22,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 10,
+     "plan_id": 20,
+     "x": 0.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 11,
+     "plan_id": 20,
+     "x": 200.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 12,
+     "plan_id": 20,
+     "x": 0.0,
+     "y": 100.0,
+     "name": "к12",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 13,
+     "plan_id": 20,
+     "x": 300.0,
+     "y": 0.0,
+     "name": "к13",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 14,
+     "plan_id": 21,
+     "x": 0.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 15,
+     "plan_id": 21,
+     "x": 100.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 16,
+     "plan_id": 21,
+     "x": 200.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 17,
+     "plan_id": 21,
+     "x": 0.0,
+     "y": 200.0,
+     "name": "к17",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 18,
+     "plan_id": 22,
+     "x": 300.0,
+     "y": 300.0,
+     "name": "к18",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 19,
+     "plan_id": 22,
+     "x": 0.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 20,
+     "plan_id": 22,
+     "x": 100.0,
+     "y": 0.0,
+     "name": "к20",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 21,
+     "plan_id": 22,
+     "x": 300.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 22,
+     "plan_id": 22,
+     "x": 300.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 23,
+     "plan_id": 20,
+     "x": 450.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 24,
+     "plan_id": 21,
+     "x": 460.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 25,
+     "plan_id": 22,
+     "x": 470.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 26,
+     "plan_id": 20,
+     "x": 450.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 27,
+     "plan_id": 21,
+     "x": 460.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 28,
+     "plan_id": 22,
+     "x": 470.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 29,
+     "plan_id": 20,
+     "x": 500.0,
+     "y": 500.0,
+     "name": "Переход",
+     "node_type": "passage",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 30,
+     "plan_id": 20,
+     "x": 520.0,
+     "y": 500.0,
+     "name": "Выход",
+     "node_type": "exit",
+     "lat": 55.76,
+     "lon": 37.6802
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 200001,
+     "from_node_id": 11,
+     "to_node_id": 12,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200002,
+     "from_node_id": 13,
+     "to_node_id": 12,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200003,
+     "from_node_id": 10,
+     "to_node_id": 12,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200004,
+     "from_node_id": 17,
+     "to_node_id": 16,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200005,
+     "from_node_id": 14,
+     "to_node_id": 17,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200006,
+     "from_node_id": 15,
+     "to_node_id": 17,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200007,
+     "from_node_id": 14,
+     "to_node_id": 15,
+     "distance": 2.0,
+     "weight": 2.0,
+     "waypoints": null
+    },
+    {
+     "id": 200008,
+     "from_node_id": 20,
+     "to_node_id": 18,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200009,
+     "from_node_id": 22,
+     "to_node_id": 18,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200010,
+     "from_node_id": 21,
+     "to_node_id": 20,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200011,
+     "from_node_id": 19,
+     "to_node_id": 22,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200012,
+     "from_node_id": 22,
+     "to_node_id": 21,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200013,
+     "from_node_id": 19,
+     "to_node_id": 22,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200014,
+     "from_node_id": 23,
+     "to_node_id": 12,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200015,
+     "from_node_id": 24,
+     "to_node_id": 16,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200016,
+     "from_node_id": 25,
+     "to_node_id": 19,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200017,
+     "from_node_id": 26,
+     "to_node_id": 13,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200018,
+     "from_node_id": 27,
+     "to_node_id": 17,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200019,
+     "from_node_id": 28,
+     "to_node_id": 25,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200020,
+     "from_node_id": 29,
+     "to_node_id": 13,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 200021,
+     "from_node_id": 30,
+     "to_node_id": 11,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 100012,
+     "plan_id": 20,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o12",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      12,
+      26
+     ]
+    },
+    {
+     "id": 100013,
+     "plan_id": 20,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o13",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      13
+     ]
+    },
+    {
+     "id": 100017,
+     "plan_id": 21,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o17",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      17
+     ]
+    },
+    {
+     "id": 100018,
+     "plan_id": 22,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o18",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      18
+     ]
+    },
+    {
+     "id": 100020,
+     "plan_id": 22,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o20",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      20
+     ]
+    }
+   ]
+  },
+  {
+   "version": "synthetic",
+   "structure_id": 3,
+   "structure_name": "Корпус 3",
+   "building_name": "Здание B",
+   "campus_name": "Тест",
+   "floors": [
+    {
+     "id": 30,
+     "name": "1 этаж",
+     "sort_order": 1,
+     "plan": {
+      "id": 30,
+      "floor_id": 30,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 31,
+     "name": "2 этаж",
+     "sort_order": 2,
+     "plan": {
+      "id": 31,
+      "floor_id": 31,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    },
+    {
+     "id": 32,
+     "name": "3 этаж",
+     "sort_order": 3,
+     "plan": {
+      "id": 32,
+      "floor_id": 32,
+      "photo_url": null,
+      "real_width": 100.0,
+      "real_height": 100.0,
+      "resolution": 10.0,
+      "image_pixel_width": 1000.0,
+      "image_pixel_height": 1000.0
+     }
+    }
+   ],
+   "nav_nodes": [
+    {
+     "id": 31,
+     "plan_id": 30,
+     "x": 100.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 32,
+     "plan_id": 30,
+     "x": 0.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 33,
+     "plan_id": 30,
+     "x": 0.0,
+     "y": 200.0,
+     "name": "к33",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 34,
+     "plan_id": 30,
+     "x": 200.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 35,
+     "plan_id": 30,
+     "x": 100.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 36,
+     "plan_id": 30,
+     "x": 200.0,
+     "y": 0.0,
+     "name": "к36",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 37,
+     "plan_id": 31,
+     "x": 300.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 38,
+     "plan_id": 31,
+     "x": 0.0,
+     "y": 0.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 39,
+     "plan_id": 31,
+     "x": 300.0,
+     "y": 300.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 40,
+     "plan_id": 31,
+     "x": 200.0,
+     "y": 100.0,
+     "name": "к40",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 41,
+     "plan_id": 32,
+     "x": 100.0,
+     "y": 100.0,
+     "name": "к41",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 42,
+     "plan_id": 32,
+     "x": 300.0,
+     "y": 200.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 43,
+     "plan_id": 32,
+     "x": 100.0,
+     "y": 0.0,
+     "name": "к43",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 44,
+     "plan_id": 32,
+     "x": 300.0,
+     "y": 100.0,
+     "name": null,
+     "node_type": "corridor",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 45,
+     "plan_id": 32,
+     "x": 0.0,
+     "y": 200.0,
+     "name": "к45",
+     "node_type": "room",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 46,
+     "plan_id": 30,
+     "x": 450.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 47,
+     "plan_id": 31,
+     "x": 460.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 48,
+     "plan_id": 32,
+     "x": 470.0,
+     "y": 50.0,
+     "name": "С1",
+     "node_type": "stairs",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 49,
+     "plan_id": 30,
+     "x": 450.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 50,
+     "plan_id": 31,
+     "x": 460.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 51,
+     "plan_id": 32,
+     "x": 470.0,
+     "y": 50.0,
+     "name": "Л1",
+     "node_type": "elevator",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 52,
+     "plan_id": 30,
+     "x": 500.0,
+     "y": 500.0,
+     "name": "Переход",
+     "node_type": "passage",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": 53,
+     "plan_id": 30,
+     "x": 520.0,
+     "y": 500.0,
+     "name": "Выход",
+     "node_type": "exit",
+     "lat": 55.7603,
+     "lon": 37.6801
+    }
+   ],
+   "nav_edges": [
+    {
+     "id": 300001,
+     "from_node_id": 34,
+     "to_node_id": 35,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300002,
+     "from_node_id": 31,
+     "to_node_id": 35,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300003,
+     "from_node_id": 36,
+     "to_node_id": 35,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300004,
+     "from_node_id": 33,
+     "to_node_id": 35,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300005,
+     "from_node_id": 32,
+     "to_node_id": 31,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300006,
+     "from_node_id": 35,
+     "to_node_id": 32,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300007,
+     "from_node_id": 33,
+     "to_node_id": 36,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300008,
+     "from_node_id": 39,
+     "to_node_id": 38,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300009,
+     "from_node_id": 40,
+     "to_node_id": 39,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300010,
+     "from_node_id": 37,
+     "to_node_id": 38,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300011,
+     "from_node_id": 37,
+     "to_node_id": 38,
+     "distance": 1.0,
+     "weight": 2.0,
+     "waypoints": null
+    },
+    {
+     "id": 300012,
+     "from_node_id": 44,
+     "to_node_id": 41,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300013,
+     "from_node_id": 43,
+     "to_node_id": 44,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300014,
+     "from_node_id": 45,
+     "to_node_id": 41,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300015,
+     "from_node_id": 42,
+     "to_node_id": 43,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300016,
+     "from_node_id": 43,
+     "to_node_id": 45,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300017,
+     "from_node_id": 44,
+     "to_node_id": 43,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300018,
+     "from_node_id": 46,
+     "to_node_id": 36,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300019,
+     "from_node_id": 47,
+     "to_node_id": 40,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300020,
+     "from_node_id": 48,
+     "to_node_id": 45,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300021,
+     "from_node_id": 49,
+     "to_node_id": 34,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300022,
+     "from_node_id": 50,
+     "to_node_id": 38,
+     "distance": 2.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300023,
+     "from_node_id": 51,
+     "to_node_id": 41,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300024,
+     "from_node_id": 52,
+     "to_node_id": 32,
+     "distance": 3.0,
+     "weight": 1.0,
+     "waypoints": null
+    },
+    {
+     "id": 300025,
+     "from_node_id": 53,
+     "to_node_id": 36,
+     "distance": 1.0,
+     "weight": 1.0,
+     "waypoints": null
+    }
+   ],
+   "objects": [
+    {
+     "id": 100033,
+     "plan_id": 30,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o33",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      33
+     ]
+    },
+    {
+     "id": 100036,
+     "plan_id": 30,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o36",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      36,
+      49
+     ]
+    },
+    {
+     "id": 100040,
+     "plan_id": 31,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o40",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      40
+     ]
+    },
+    {
+     "id": 100041,
+     "plan_id": 32,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o41",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      41
+     ]
+    },
+    {
+     "id": 100043,
+     "plan_id": 32,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o43",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      43
+     ]
+    },
+    {
+     "id": 100045,
+     "plan_id": 32,
+     "object_type_id": 1,
+     "object_type_name": "Помещение",
+     "name": "o45",
+     "description": null,
+     "polygon_points": null,
+     "entry_node_ids": [
+      44,
+      45
+     ]
+    }
+   ]
+  }
+ ],
+ "query": {
+  "from": {
+   "kind": "object",
+   "id": 100012
+  },
+  "to": {
+   "kind": "node",
+   "id": 52
+  }
+ },
+ "avoid_stairs": false,
+ "expected_route": {
+  "total_distance": 37.8,
+  "steps": [
+   {
+    "step": 1,
+    "direction": "straight",
+    "instruction": "Выйдите из лифта",
+    "plan_id": 20,
+    "node_id": 26,
+    "distance_m": 1.0
+   },
+   {
+    "step": 2,
+    "direction": "straight",
+    "instruction": "Пройдите через к13",
+    "plan_id": 20,
+    "node_id": 13,
+    "distance_m": 1.0
+   },
+   {
+    "step": 3,
+    "direction": "passage",
+    "instruction": "Перейдите через переход в Корпус 1",
+    "plan_id": 20,
+    "node_id": 29,
+    "distance_m": 5.0
+   },
+   {
+    "step": 4,
+    "direction": "passage",
+    "instruction": "Вы перешли в Корпус 1",
+    "plan_id": 10,
+    "node_id": 8,
+    "distance_m": 3.0
+   },
+   {
+    "step": 5,
+    "direction": "turn_left",
+    "instruction": "Поверните налево и следуйте по коридору ~5м",
+    "plan_id": 10,
+    "node_id": 1,
+    "distance_m": 5.0
+   },
+   {
+    "step": 6,
+    "direction": "straight",
+    "instruction": "Пройдите через к4",
+    "plan_id": 10,
+    "node_id": 4,
+    "distance_m": 1.0
+   },
+   {
+    "step": 7,
+    "direction": "straight",
+    "instruction": "Следуйте прямо по коридору",
+    "plan_id": 10,
+    "node_id": 7,
+    "distance_m": 1.0
+   },
+   {
+    "step": 8,
+    "direction": "exit",
+    "instruction": "Выйдите на улицу через Выход",
+    "plan_id": 10,
+    "node_id": 9,
+    "distance_m": 12.8
+   },
+   {
+    "step": 9,
+    "direction": "exit",
+    "instruction": "Войдите в здание через Выход",
+    "plan_id": 30,
+    "node_id": 53,
+    "distance_m": 1.0
+   },
+   {
+    "step": 10,
+    "direction": "straight",
+    "instruction": "Пройдите через к36",
+    "plan_id": 30,
+    "node_id": 36,
+    "distance_m": 2.0
+   },
+   {
+    "step": 11,
+    "direction": "turn_right",
+    "instruction": "Поверните направо и следуйте по коридору ~5м",
+    "plan_id": 30,
+    "node_id": 35,
+    "distance_m": 5.0
+   },
+   {
+    "step": 12,
+    "direction": "destination",
+    "instruction": "Вы у цели: Переход",
+    "plan_id": 30,
+    "node_id": 52,
+    "distance_m": 0.0
+   }
+  ],
+  "segment_plan_ids": [
+   20,
+   10,
+   30
+  ]
+ }
+}
